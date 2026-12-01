@@ -188,6 +188,13 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     viewModel.setReadReceipts(on)
                     chat.applyReadReceipts(on)
                 }
+            ),
+            // Signal's AdvancedPrivacySettingsFragment: one switch for the calls' privacy ("Always relay calls").
+            SettingsSwitchTile(
+                id = "webcalls", name = "Calls in WebView", title = "Calls in the system WebView", icon = AppIcons.Call,
+                summary = "Encrypted calls run in Android's WebView, kept up to date with the system.",
+                checked = settings.callsInWebView, enabled = settings.richChat,
+                onChange = viewModel::setCallsInWebView
             )
         ),
         MESSAGES to listOfNotNull(

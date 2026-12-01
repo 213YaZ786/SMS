@@ -186,6 +186,8 @@ object CallLine : KoinComponent {
     fun camera(id: String?) = runCatching { media?.camera(id); web?.camera(id) }
     fun showRemote(surface: android.view.Surface?) = runCatching { media?.showRemote(surface); web?.showRemote(surface) }
     fun showLocal(surface: android.view.Surface?) = runCatching { media?.showLocal(surface); web?.showLocal(surface) }
+    // https://android.googlesource.com/platform/packages/services/Telecomm/+/master/testapps/src/com/android/server/telecom/testapps/TestManagedVideoProvider.java#onSetDeviceOrientation
+    fun deviceOrientation(rotation: Int) = runCatching { web?.deviceOrientation(rotation) }
 
     /**
      * A screen effect chosen on Dialer's screen goes to the other side; one

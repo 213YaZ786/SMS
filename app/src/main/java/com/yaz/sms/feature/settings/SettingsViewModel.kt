@@ -20,6 +20,8 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     // Signal's Screen security setting (isScreenSecurityEnabled), a switch kept in the settings store:
     // https://raw.githubusercontent.com/signalapp/Signal-Android/main/core/ui/src/main/java/org/signal/core/ui/WindowExtensions.kt#initializeScreenshotSecurity
     fun setBlockScreenshots(on: Boolean) = store.update { it.copy(blockScreenshots = on) }
+    // https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/advanced/AdvancedPrivacySettingsFragment.kt#AdvancedPrivacySettingsFragment
+    fun setCallsInWebView(on: Boolean) = store.update { it.copy(callsInWebView = on) }
     fun setQuietSales(on: Boolean) = store.update { it.copy(quietSales = on) }
     // A Boolean preference set from a switch, as Fossify Messages' blockUnknownNumbers
     // (https://github.com/FossifyOrg/Messages, helpers/Config.kt and SettingsActivity.kt).

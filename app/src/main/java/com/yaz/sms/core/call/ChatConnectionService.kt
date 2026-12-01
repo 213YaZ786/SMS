@@ -214,7 +214,10 @@ class ChatVideoProvider : Connection.VideoProvider() {
     override fun onSetDisplaySurface(surface: android.view.Surface?) {
         CallLine.showRemote(surface)
     }
-    override fun onSetDeviceOrientation(rotation: Int) = Unit
+    // https://android.googlesource.com/platform/packages/services/Telecomm/+/master/testapps/src/com/android/server/telecom/testapps/TestManagedVideoProvider.java#onSetDeviceOrientation
+    override fun onSetDeviceOrientation(rotation: Int) {
+        CallLine.deviceOrientation(rotation)
+    }
     override fun onSetZoom(value: Float) = Unit
     override fun onSendSessionModifyRequest(fromProfile: VideoProfile?, toProfile: VideoProfile?) {
         receiveSessionModifyResponse(SESSION_MODIFY_REQUEST_FAIL, fromProfile, fromProfile)
