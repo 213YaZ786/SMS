@@ -97,7 +97,7 @@ object Translator {
 
     /**
      * The languages of Language's catalogue (index_v7.json, "languages"; built by its engine/catalog/languages.py
-     * from Firefox's selection): Language/app/src/main/assets/index_v7.json
+     * from Firefox's selection): Language's app/src/main/assets/index_v7.json
      */
     val catalogue = setOf(
         "af", "ar", "az", "be", "bg", "bn", "bs", "ca", "cs", "da", "de", "el", "en", "es", "et", "eu", "fa", "fi",

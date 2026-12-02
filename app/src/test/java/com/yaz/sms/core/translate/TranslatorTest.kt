@@ -51,7 +51,7 @@ class TranslatorTest {
     @Test
     fun `Norwegian is Bokmal only, as Language's catalogue`() {
         // Language's index_v7.json (Firefox's selection) has nb, not nn nor no:
-        // Language/app/src/main/assets/index_v7.json, engine/catalog/languages.py
+        // Language's app/src/main/assets/index_v7.json, engine/catalog/languages.py
         assertEquals("nb", code("nb-NO"))
         assertNull(code("nn"))
         assertNull(code("no"))
