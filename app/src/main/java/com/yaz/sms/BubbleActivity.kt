@@ -1,9 +1,11 @@
 package com.yaz.sms
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
+import com.yaz.sms.core.security.AdvancedProtection
 import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.feature.thread.ThreadScreen
@@ -24,9 +26,11 @@ class BubbleActivity : ComponentActivity() {
         val address = intent.getStringExtra(MainActivity.EXTRA_ADDRESS).orEmpty()
         // The bubble shows messages too: Screen security as MainActivity, Signal's
         // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
+        // and from Android 13 the recent apps screen told to keep no picture of it, as MainActivity tells it.
         lifecycleScope.launch {
             settings.settings.map { it.screenSecurity }.distinctUntilChanged().collect { enabled ->
                 applyScreenSecurity(this@BubbleActivity, enabled)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!enabled)
             }
         }
         setContent {
@@ -34,5 +38,13 @@ class BubbleActivity : ComponentActivity() {
                 ReadableScroll { ThreadScreen(threadId = thread, address = address, draft = "", onBack = { finish() }, bubble = true) }
             }
         }
+    }
+
+    // Android's Advanced Protection read as MainActivity reads it, each time the bubble opens: Android's manager, asked again
+    // rather than followed by a callback (core/security/AdvancedProtection).
+    // https://github.com/LineageOS/android_frameworks_base/blob/lineage-23.0/core/java/android/security/advancedprotection/AdvancedProtectionManager.java#isAdvancedProtectionEnabled
+    override fun onStart() {
+        super.onStart()
+        settings.setAdvancedProtection(AdvancedProtection.isOn(this))
     }
 }

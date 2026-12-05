@@ -8,8 +8,8 @@ import com.yaz.sms.core.mms.SavedEntries
 /**
  * A sister app's request to show one message (the Files app, from a saved attachment): the
  * conversation opens and scrolls to the message. It shows, never acts. Extras: "thread" (Long)
- * and "message" (String uid, "sms/7" or "mms/45"). The intent is explicit, the activity having no
- * filter for it, as com.yaz.sms.THREAD; the extras are read with the typed getters of Intent,
+ * and "message" (String uid, "sms/7" or "mms/45"). The intent is explicit, and MainActivity's filter
+ * for the action lets it pass enforceIntentFilter (the manifest); the extras are read with the typed getters of Intent,
  * which give the default for another type
  * (https://developer.android.com/reference/android/content/Intent#getLongExtra(java.lang.String,%20long)),
  * and kept only in the shape Message.uid writes.

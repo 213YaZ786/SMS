@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: a way for tests to hand the app an invite. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The debug Store is a separate package, invisible without its own line, and its door stands behind its own
+         permission, ${applicationId}.permission.DOOR in Store's manifest (core/update/StoreLink.kt's header):
+         https://github.com/213YaZ786/Store/blob/main/app/src/main/AndroidManifest.xml#DOOR -->
+    <uses-permission android:name="com.yaz.store.debug.permission.DOOR" />
     <!-- Our readers' debug builds, for the link sheet in a debug build (OurReaders), as Frontr's
          (https://github.com/213YaZ786/Frontr/blob/main/app/src/debug/AndroidManifest.xml#queries). -->
     <queries>
@@ -8,6 +12,7 @@
         <package android:name="com.yid.app.debug" />
         <package android:name="com.linkedout.app.debug" />
         <package android:name="com.frontr.app.debug" />
+        <package android:name="com.yaz.store.debug" />
     </queries>
     <application>
         <receiver android:name="com.yaz.sms.DebugHelloReceiver" android:exported="true" />

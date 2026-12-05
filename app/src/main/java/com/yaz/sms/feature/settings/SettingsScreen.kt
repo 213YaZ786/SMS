@@ -133,9 +133,32 @@ private fun appearanceTiles(settings: com.yaz.sms.data.settings.Settings, viewMo
     )
 )
 
+// A switch Android's Advanced Protection can hold at its safest (SettingsStore.advancedProtection), a function of its own as
+// appearanceTiles above, SettingsScreen being at the limit of what Robolectric's instrumentation can rewrite; its tile built as
+// Store's switch tiles are:
+// https://github.com/213YaZ786/Store/blob/main/app/src/main/java/com/yaz/store/feature/settings/SettingsScreen.kt#L168-L194
+// While held, the tile shows the value in effect, says why on its second line as "Update by itself" says "Store is not
+// installed", and a tap changes nothing, as ReFra's sandboxed decoding under AAPM (isChecked = effectiveSandboxedDecode,
+// onCheckedChange = { if (!advancedProtection) ... }):
+// https://github.com/IacobIonut01/ReFra/blob/main/app/feature/settings/src/commonMain/kotlin/com/dot/gallery/feature/settings/ui/SettingsSecurityContent.kt#L127-L200
+private fun heldTile(
+    id: String, name: String, title: String, icon: ImageVector, summary: String,
+    checked: Boolean, advancedProtection: Boolean, onChange: (Boolean) -> Unit
+) = SettingsSwitchTile(
+    id = id, name = name, title = title, icon = icon,
+    summary = if (advancedProtection) HELD else summary,
+    checked = checked,
+    stateText = if (advancedProtection) HELD else null,
+    onChange = { on -> if (!advancedProtection) onChange(on) }
+)
+
+private const val HELD = "Advanced Protection"
+
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
     val settings by viewModel.settings.collectAsState()
+    // Android's Advanced Protection as the activity read it when it started: three tiles held at their safest (heldTile).
+    val advancedProtection by viewModel.store.advancedProtection.collectAsState()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var dialog by rememberSaveable { mutableStateOf(OpenDialog.NONE) }
@@ -257,10 +280,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 summary = "Messages from numbers reserved for sales come without a notification, unless saved in your contacts.",
                 checked = settings.quietSales, onChange = viewModel::setQuietSales
             ) else null,
-            SettingsSwitchTile(
+            heldTile(
                 id = "links", name = "Check links", title = "Check links", icon = AppIcons.Link,
                 summary = "Links in messages are also looked up in a public list of dangerous sites, downloaded once a day. No link leaves the phone.",
-                checked = settings.checkLinks, onChange = viewModel::setCheckLinks
+                checked = settings.checkLinks, advancedProtection = advancedProtection, onChange = viewModel::setCheckLinks
             ),
             if (transcriber.available) SettingsSwitchTile(
                 id = "voice", name = "Transcribe voice", title = "Transcribe voice messages", icon = AppIcons.Mic,
@@ -277,10 +300,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 summary = "Abroad too, where data can cost more.",
                 checked = settings.autoMmsRoaming, enabled = settings.autoMmsDownload, onChange = viewModel::setAutoMmsRoaming
             ),
-            SettingsSwitchTile(
+            heldTile(
                 id = "strangers", name = "Unknown media", title = "Show media from unknown numbers", icon = AppIcons.Image,
                 summary = "Off, a photo, a video or a sound from a number in no contact waits for a tap.",
-                checked = settings.showStrangerMedia, onChange = viewModel::setShowStrangerMedia
+                checked = settings.showStrangerMedia, advancedProtection = advancedProtection, onChange = viewModel::setShowStrangerMedia
             )
         ),
         // Frontr's Appearance: its switches (appearanceTiles), then Theme and Text size, each opening the kit's ChoiceDialog; then
@@ -298,10 +321,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             ),
-            SettingsSwitchTile(
+            heldTile(
                 id = "screenSecurity", name = "Screen security", title = "Screen security", icon = AppIcons.VisibilityOff,
                 summary = "Blocks screenshots in recent apps and inside the app.",
-                checked = settings.screenSecurity, onChange = viewModel::setScreenSecurity
+                checked = settings.screenSecurity, advancedProtection = advancedProtection, onChange = viewModel::setScreenSecurity
             )
         ),
         // Frontr's About: Guide first, then the "self" switch, Updates, the version (no tile: its name and one line on the page,

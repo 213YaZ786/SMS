@@ -2,6 +2,7 @@ package com.yaz.sms.data.settings
 
 import android.content.Context
 import com.yaz.sms.core.common.writeTextAtomically
+import com.yaz.sms.core.security.AdvancedProtection
 import com.yaz.sms.core.update.UpdateMode
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,10 +196,28 @@ class SettingsStore(context: Context) {
     // Defaults are written, so a choice that equals today's default stays written if the default moves.
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
-    private val _settings = MutableStateFlow(load())
+    // The settings as written in the file. [settings] and [current] are the ones in effect: the stored ones with Android's
+    // Advanced Protection applied (AdvancedProtection.effective), as ReFra's getSandboxedDecode combines the stored preference
+    // with the monitor's state and leaves the stored one untouched:
+    // https://github.com/IacobIonut01/ReFra/blob/main/app/core/ui/src/androidMain/kotlin/com/dot/gallery/core/Settings.kt#getSandboxedDecode
+    // not ported: getSandboxedDecode (its DataStore flow: this store's own state)
+    private val stored = MutableStateFlow(load())
+    private val _settings = MutableStateFlow(stored.value)
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
     val current: Settings get() = _settings.value
+
+    // Android's Advanced Protection as the last activity to start read it (AdvancedProtection.isOn), ReFra's monitor state:
+    // https://github.com/IacobIonut01/ReFra/blob/main/app/core/domain/src/androidMain/kotlin/com/dot/gallery/core/security/AdvancedProtectionMonitor.kt#enabled
+    private val _advancedProtection = MutableStateFlow(false)
+    val advancedProtection: StateFlow<Boolean> = _advancedProtection.asStateFlow()
+
+    /** What Android says now, as an activity starts: the settings in effect follow it. */
+    @Synchronized
+    fun setAdvancedProtection(enabled: Boolean) {
+        _advancedProtection.value = enabled
+        _settings.value = AdvancedProtection.effective(stored.value, enabled)
+    }
 
     private fun load(): Settings {
         if (!file.exists()) return Settings(defaultsVersion = CURRENT_VERSION)
@@ -223,9 +242,13 @@ class SettingsStore(context: Context) {
         return migrationJobs.copy(defaultsVersion = CURRENT_VERSION)
     }
 
+    // A change is made to the stored settings, never to the ones in effect: a switch held by Advanced Protection keeps the
+    // user's own value for when it is off.
+    @Synchronized
     fun update(transform: (Settings) -> Settings) {
-        val updated = transform(_settings.value)
-        _settings.value = updated
+        val updated = transform(stored.value)
+        stored.value = updated
+        _settings.value = AdvancedProtection.effective(updated, _advancedProtection.value)
         runCatching { file.writeTextAtomically(json.encodeToString(updated)) }
     }
 }

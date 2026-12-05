@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's one connection, the update check on GitHub: encrypted only,
-     trusting Android's own certificate authorities (never one a user or an
-     app added), and checked against the public Certificate Transparency
-     logs (Android 16 and later), so a wrongly issued certificate is
-     refused. Older versions skip the element they do not know. -->
+<!-- What goes out from the app's own code: the update check and its download on
+     GitHub (core/update/Updates.kt), URLhaus' list of dangerous sites once a day
+     while Check links is on (core/link/BadHosts.kt), the page of a link whose
+     Preview is tapped (core/link/LinkPreview.kt, public addresses only),
+     chatmail.at's list of relays once a week and a TLS greeting to a relay to
+     time it (core/chat/Relays.kt). All of it encrypted only, trusting Android's
+     own certificate authorities (never one a user or an app added), and checked
+     against the public Certificate Transparency logs (Android 16 and later), so
+     a wrongly issued certificate is refused. Older versions skip the element
+     they do not know. The chat engine (its own TLS, to the relays) and the
+     calls' WebRTC (in the WebView, whose page comes from the app's assets, or
+     the native library) do not go through this file. -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

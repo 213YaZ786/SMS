@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.di.appModule
 import com.yaz.sms.feature.settings.SettingsScreen
 import org.junit.After
@@ -14,6 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.robolectric.annotation.Config
@@ -73,6 +75,29 @@ class SettingsScreenshotTest : ScreenshotBase() {
 
     @Test
     fun appearance() = every("settings_appearance", open = "Appearance")
+
+    // requests.md point 38: Messages and Appearance while Android's Advanced Protection is on, the three switches it holds set by
+    // the user at their least safe: Check links and Screen security on, Unknown media off, each saying "Advanced Protection"
+    // (SettingsStore.setAdvancedProtection, as an activity calls it when it starts), as ReFra's security settings show the values
+    // AAPM enforces:
+    // https://github.com/IacobIonut01/ReFra/blob/main/app/feature/settings/src/commonMain/kotlin/com/dot/gallery/feature/settings/ui/SettingsSecurityContent.kt#L127-L200
+    private fun underAdvancedProtection() {
+        val store: SettingsStore = GlobalContext.get().get()
+        store.update { it.copy(screenSecurity = false, checkLinks = false, showStrangerMedia = true) }
+        store.setAdvancedProtection(true)
+    }
+
+    @Test
+    fun messagesHeld() {
+        underAdvancedProtection()
+        every("settings_messages_held", open = "Messages")
+    }
+
+    @Test
+    fun appearanceHeld() {
+        underAdvancedProtection()
+        every("settings_appearance_held", open = "Appearance")
+    }
 
     // About at 200 % and on a 360 dp phone: its tiles, then the version as the page's text, the page scrolled to it through
     // its scroll action as Compose's testing guide scrolls to a node, as Frontr's aboutEdge.

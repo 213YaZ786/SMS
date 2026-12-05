@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import com.yaz.sms.core.security.AdvancedProtection
 import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.core.sms.Lists
 import com.yaz.sms.core.sms.OpenRequest
@@ -81,6 +82,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Android's Advanced Protection, read again each time the app comes to the front, never through a callback: while it
+        // is on, Screen security, Check links and media from unknown numbers are held at their safest (core/security/AdvancedProtection).
+        settings.setAdvancedProtection(AdvancedProtection.isOn(this))
         // Cards shared over the chat: the user's out, the others' to the Contacts app (when SMS opens, never on a timer).
         lifecycleScope.launch { com.yaz.sms.core.chat.Cards.sync(this@MainActivity, org.koin.java.KoinJavaComponent.get(com.yaz.sms.core.chat.RichChat::class.java), settings) }
     }
