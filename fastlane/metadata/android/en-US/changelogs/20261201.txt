@@ -1,0 +1,4 @@
+Fixes
+The bar at the top of the list moves with the conversations when you scroll.
+The arrow to the newest message goes down in one smooth move.
+A message arriving while you read the bottom comes into sight.
