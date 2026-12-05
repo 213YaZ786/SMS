@@ -1,11 +1,6 @@
 package com.yaz.sms.feature.thread
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,92 +8,54 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShapeDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.isSpecified
-import com.yaz.sms.ui.component.rememberGroupLabelSize
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ShapeDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.text.input.then
-import androidx.compose.foundation.text.input.maxLength
-import androidx.core.text.isDigitsOnly
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.core.text.isDigitsOnly
+import com.yaz.sms.data.sms.Message
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.BoldIconButton
+import com.yaz.sms.ui.component.HoldAction
+import com.yaz.sms.ui.component.HoldMenu
 import com.yaz.sms.ui.component.QuietButton
 import com.yaz.sms.ui.component.ZoneAlertDialog
-import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.ui.component.rememberGroupLabelSize
 import com.yaz.sms.ui.component.rememberHaptics
-import com.yaz.sms.ui.component.rememberSparklePress
-import com.yaz.sms.data.sms.Message
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /**
  * Element X's ActionListPresenter.buildActions chooses what one event offers: Forward when its content canBeForwarded,
@@ -112,14 +69,33 @@ internal fun canBeForwarded(timelineItem: Message, content: String): Boolean = c
 
 internal fun canBeCopied(content: String): Boolean = content.isNotBlank()
 
-/** One action of a message's menu: its icon, its word, red when it takes something away. */
-data class MessageAction(val icon: ImageVector, val label: String, val danger: Boolean = false, val run: () -> Unit)
+/**
+ * One action of a message's menu: its icon, its word, red when it takes something away. It is the panes kit's
+ * [HoldAction] under the name ThreadScreen gives it, since HoldMenu draws the message's menu.
+ */
+typealias MessageAction = HoldAction
 
 /**
- * A message held: over it, the reactions hop into place one by one (on
- * the encrypted chat only); under it, the actions by name. The message,
- * drawn again by [held] at its [bounds], lifts above the veil.
- * Where there is no room under it, the actions go above.
+ * A message held (a long press on the bubble, its quote, its media, a gallery cell, or TalkBack's long click), drawn by
+ * the panes kit's HoldMenu (ui/component/HoldMenu.kt), the suite's long press as Frontr's (the user, 2026-12-02: "rendu
+ * long clic super : assure toi de corriger partout", "centered horizontally et vertically toujours"). The app blurs its
+ * own screen; the bubble, drawn again by [held] at its [bounds], lifts and travels with its menu to the middle of the
+ * screen on Material 3 Expressive's default spatial spring (SpringDefaultSpatialDamping 0.8, stiffness 380); the block
+ * (the reactions bar, the bubble, the actions) is centred both ways, Alignment.CenterVertically in the room the system
+ * bars leave; the actions are GlassMenu's groups (DropdownMenuGroup, every row's icon and label one centred group), the
+ * dangerous ones (Delete) alone in a last group, in red. HoldMenu was made from this menu and covers all it
+ * offered: the reactions bar ([reactions], the six most used) with its button to Android's emoji picker
+ * ([onMoreReactions], AppIcons.Add), the user's own reactions tinted ([chosen]), the actions in the caller's order,
+ * each run once the bubble is back in its place.
+ * https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/MessageMenu.kt#MessageMenu
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuGroup
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/Alignment.kt#CenterVertically
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExpressiveMotionTokens.kt#SpringDefaultSpatialDamping
+ * not ported: DropdownMenuGroup (GlassMenu.kt's own port of it, which HoldMenu's groups call)
+ * not ported: mine (HoldMenu centres the bar and the groups in the readable column and the bubble keeps its own x)
+ * not ported: MenuPlacement (Signal's ReactionOverlayPlacement; HoldMenu stacks the bar and the item and the groups itself)
+ * not ported: Palette, PaletteMenu, popIn, Whole (the old look: round glass tiles in BalancedFlow rows, a palette under a
+ * tapped name that nothing opened, their pop and their popup over the window; HoldMenu's groups and its own pop instead)
  */
 @Composable
 fun MessageMenu(
@@ -130,185 +106,19 @@ fun MessageMenu(
     onReact: (String) -> Unit,
     onDismiss: () -> Unit,
     onMoreReactions: (() -> Unit)? = null,
-    mine: Boolean = false,
     held: @Composable () -> Unit
 ) {
-    val haptics = rememberHaptics()
-    val density = LocalDensity.current
-    var rowSize by remember { mutableStateOf(IntSize.Zero) }
-    var listSize by remember { mutableStateOf(IntSize.Zero) }
-    // The pane's height with all its rows, reported by Palette, whatever room it is given.
-    var naturalPane by remember { mutableStateOf(0) }
-    // The conversation's own window: the bounds are in its coordinates, the dialog's window may sit elsewhere.
-    val host = androidx.compose.ui.platform.LocalView.current
-    val heldBounds = bounds
-    // A window of its own over the conversation, blurred behind it, as PillMenu does (this app's
-    // ui/component/PillMenu.kt, Modules' panes kit; AOSP's window-blur recipe,
-    // https://source.android.com/docs/core/display/window-blurs): Dialog with usePlatformDefaultWidth = false and
-    // decorFitsSystemWindows = false, BlurBehind and rememberCrossWindowBlur from ui/component/ZoneDialog.kt.
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        // Blur off (battery saver, GrapheneOS): BlurBehind gives a stronger dim, the same as PillMenu's.
-        val blur = com.yaz.sms.ui.component.rememberCrossWindowBlur()
-        com.yaz.sms.ui.component.BlurBehind(radiusDp = 24, blur = blur)
-        // Where the dialog's window starts on the screen, against the conversation's: PillMenu maps the item's
-        // bounds the same way (item = state.bounds.translate(-at), positionOnScreen).
-        var origin by remember { mutableStateOf<Offset?>(null) }
-        val bounds = origin?.let { at ->
-            val hostAt = IntArray(2).also { host.getLocationOnScreen(it) }
-            heldBounds.translate(Offset(hostAt[0].toFloat(), hostAt[1].toFloat()) - at)
-        } ?: heldBounds
-        Box(
-            Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { origin = it.positionOnScreen() }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-        ) {
-            var window by remember { mutableStateOf(IntSize.Zero) }
-            Box(Modifier.fillMaxSize().onSizeChanged { window = it })
-            // The placement as Signal's ChatReactionOverlay builds it (https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ChatReactionOverlay.kt#L181-L220):
-            // overlay size, status and navigation bars, the bar's and the menu's measured sizes into
-            // ReactionOverlayPlacement.of (see MenuPlacement). Bar, message and menu on one shared edge, the message
-            // where it stands, no scale.
-            val overlayWidthPx = window.width
-            val overlayHeightPx = window.height
-            val statusBarPx = WindowInsets.safeDrawing.getTop(density)
-            val navigationBarPx = WindowInsets.safeDrawing.getBottom(density)
-            val barHeightPx = if (reactions != null) rowSize.height else 0
-            val menuWidth = listSize.width
-            val menuHeight = naturalPane
-            val placement = if (overlayHeightPx > 0 && menuHeight > 0 && menuWidth > 0 && (reactions == null || rowSize.width > 0)) {
-                MenuPlacement.of(
-                    metrics = MenuPlacement.Metrics(
-                        overlayWidth = overlayWidthPx,
-                        overlayHeight = overlayHeightPx,
-                        statusBarHeight = statusBarPx,
-                        navigationBarHeight = navigationBarPx,
-                        bubbleX = bounds.left,
-                        bubbleY = bounds.top,
-                        bubbleWidth = bounds.width.roundToInt(),
-                        snapshotHeight = bounds.height.roundToInt(),
-                        reactionBarWidth = if (reactions != null) rowSize.width else 0,
-                        reactionBarHeight = barHeightPx,
-                        menuMaxWidth = menuWidth,
-                        menuMaxHeight = menuHeight,
-                        isMessageOnLeft = !mine,
-                        columnInset = with(density) { com.yaz.sms.navigation.LocalReadableInset.current.roundToPx() }
-                    ),
-                    dp = MenuPlacement.DpConverter { with(density) { it.dp.toPx() } }
-                )
-            } else null
-            val shownH = placement?.snapshotHeight ?: bounds.height.roundToInt()
-            val paneMax = placement?.menuHeight?.let { with(density) { it.toDp() } } ?: Dp.Unspecified
-            // The message itself, above the veil; clipped with a fade when only part of it fits.
-            val clipped = shownH < bounds.height.roundToInt()
-            Box(
-                Modifier
-                    .offset { IntOffset(bounds.left.roundToInt(), placement?.snapshotY?.roundToInt() ?: bounds.top.roundToInt()) }
-                    .size(with(density) { bounds.width.toDp() }, with(density) { shownH.toDp() })
-                    // Cut short, the end fades out instead of ending on a hard line: the layer is drawn offscreen and a
-                    // gradient from opaque to transparent is drawn over its last 48 dp with BlendMode.DstIn, the bottom
-                    // edge of OuterTune's fadingEdge (GPL-3.0,
-                    // https://github.com/OuterTune/OuterTune/blob/main/app/src/main/java/com/dd3boh/outertune/ui/utils/FadingEdge.kt),
-                    // clipped to the bounds first (https://developer.android.com/develop/ui/compose/graphics/draw/modifiers).
-                    .then(
-                        if (clipped) {
-                            Modifier
-                                .clipToBounds()
-                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(Color.Black, Color.Transparent),
-                                            startY = size.height - 48.dp.toPx(),
-                                            endY = size.height
-                                        ),
-                                        blendMode = BlendMode.DstIn
-                                    )
-                                }
-                        } else Modifier
-                    )
-            ) {
-                if (clipped) {
-                    Box(Modifier.wrapContentSize(androidx.compose.ui.Alignment.TopStart, unbounded = true).size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })) { held() }
-                } else held()
-            }
-
-            if (reactions != null) {
-                ZoneSurface(
-                    shape = CircleShape,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .offset { placement?.let { IntOffset(it.reactionBarX.roundToInt(), it.reactionBarY.roundToInt()) } ?: IntOffset(-4000, 0) }
-                        .onSizeChanged { rowSize = it }
-                        .popIn(0)
-                ) {
-                    Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        reactions.forEachIndexed { i, emoji ->
-                            val hop = remember { Animatable(1f) }
-                            LaunchedEffect(Unit) {
-                                delay(40L * i)
-                                hop.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 500f))
-                            }
-                            val on = emoji in chosen
-                            Box(
-                                Modifier
-                                    .size(44.dp)
-                                    .graphicsLayer {
-                                        translationY = hop.value * 10.dp.toPx()
-                                        alpha = 1f - hop.value
-                                    }
-                                    .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
-                                    // The press is Android 12's sparkle ripple in a circle (SparklePress), never a square.
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = rememberSparklePress(CircleShape),
-                                        onClickLabel = emoji
-                                    ) {
-                                        haptics.tick()
-                                        onReact(emoji)
-                                        onDismiss()
-                                    },
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                Text(emoji, style = MaterialTheme.typography.titleLarge)
-                            }
-                        }
-                        // Any other emoji, from Android's picker.
-                        onMoreReactions?.let { more ->
-                            Box(
-                                Modifier.size(44.dp).clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = rememberSparklePress(CircleShape),
-                                    onClickLabel = "More reactions"
-                                ) {
-                                    haptics.tick()
-                                    onDismiss()
-                                    more()
-                                },
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                androidx.compose.material3.Icon(com.yaz.sms.ui.icon.AppIcons.Add, contentDescription = "More reactions", tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Palette(
-                actions,
-                onDismiss,
-                Modifier
-                    .offset { placement?.let { IntOffset(it.menuOffsetX.roundToInt(), it.menuOffsetY.roundToInt()) } ?: IntOffset(-4000, 0) }
-                    .onSizeChanged { listSize = it },
-                maxHeight = paneMax,
-                onNatural = { naturalPane = it }
-            )
-        }
-    }
+    HoldMenu(
+        bounds = bounds,
+        actions = actions,
+        onDismiss = onDismiss,
+        reactions = reactions,
+        chosen = chosen,
+        onReact = onReact,
+        onMoreReactions = onMoreReactions,
+        moreIcon = com.yaz.sms.ui.icon.AppIcons.Add,
+        held = held
+    )
 }
 
 /**
@@ -433,122 +243,6 @@ internal fun TileLabel(text: String, style: TextStyle, color: Color, modifier: M
         }
     }
     if (halo) HaloStack(modifier, draw) else draw(modifier)
-}
-
-/**
- * The actions as a palette: a pane of glass with a tile for each, the
- * icon over its word, four to a line at most, rising one by one. Nothing scrolls,
- * everything reads at a glance; what takes something away is in red. The lines
- * are measured and balanced ([BalancedFlow]), so a longer language or a larger
- * font gives fewer to a line and names on two lines, never a cut word.
- */
-@Composable
-fun Palette(
-    actions: List<MessageAction>,
-    onDismiss: () -> Unit,
-    modifier: Modifier,
-    maxHeight: Dp = Dp.Unspecified,
-    onNatural: (Int) -> Unit = {}
-) {
-    val haptics = rememberHaptics()
-    val density = LocalDensity.current
-    // The window less the pane's padding and its edge margin on each side.
-    val room = (LocalConfiguration.current.screenWidthDp - 44).dp
-    // Taller than [maxHeight] (the window less the system bars and the reactions bar, the 200 % font), the grid
-    // scrolls inside the pane and the pane stays on screen (Modifier.verticalScroll under heightIn,
-    // https://developer.android.com/develop/ui/compose/touch-input/pointer-input/scroll).
-    val inner = if (maxHeight.isSpecified) Modifier.heightIn(max = (maxHeight - 24.dp).coerceAtLeast(0.dp)).verticalScroll(rememberScrollState()) else Modifier
-    // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
-    ZoneSurface(shape = ShapeDefaults.ExtraLarge, shadowElevation = 6.dp, modifier = modifier.popIn(1)) {
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 12.dp).widthIn(max = room).then(inner)) {
-            BalancedFlow(
-                labels = actions.map { it.label },
-                style = MaterialTheme.typography.labelLarge,
-                floor = 78.dp,
-                gap = 6.dp,
-                rowGap = 10.dp,
-                // Inside the scroll the grid is measured whole: its height, with the pane's padding, is the pane's natural one.
-                modifier = Modifier.onSizeChanged { onNatural(it.height + with(density) { 24.dp.roundToPx() }) }
-            ) { i, tileModifier ->
-                val action = actions[i]
-                val rise = remember { Animatable(1f) }
-                LaunchedEffect(Unit) {
-                    delay(30L * i)
-                    rise.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 500f))
-                }
-                val tint = if (action.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                // The whole tile stays the tap target, but the press plays only inside the round drop:
-                // the tile's clickable has no indication, the drop shows the sparkle from this source.
-                val press = remember { MutableInteractionSource() }
-                Column(
-                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                    modifier = tileModifier
-                        .graphicsLayer {
-                            translationY = rise.value * 8.dp.toPx()
-                            alpha = 1f - rise.value
-                        }
-                        .clickable(interactionSource = press, indication = null, onClickLabel = action.label) {
-                            haptics.tick()
-                            onDismiss()
-                            action.run()
-                        }
-                        .padding(vertical = 4.dp)
-                ) {
-                    // Each action in a drop of polished glass of its own (rim, bevel, shadow), the
-                    // colour in the icon only: an accent wash flattened them into plain discs.
-                    ZoneSurface(shape = CircleShape, modifier = Modifier.size(56.dp)) {
-                        // The sparkle sits on the Box that fills the drop, above the glass, from its centre.
-                        Box(
-                            Modifier.fillMaxSize().indication(press, rememberSparklePress(CircleShape, fromCentre = true)),
-                            contentAlignment = androidx.compose.ui.Alignment.Center
-                        ) {
-                            Icon(action.icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    TileLabel(
-                        action.label,
-                        MaterialTheme.typography.labelLarge,
-                        if (action.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * A palette under something tapped (the name at the top of a
- * conversation), over a veil that closes it.
- */
-@Composable
-fun PaletteMenu(bounds: Rect, actions: List<MessageAction>, onDismiss: () -> Unit) {
-    val density = LocalDensity.current
-    val edge = with(density) { 12.dp.roundToPx() }
-    val gap = with(density) { 10.dp.roundToPx() }
-    Popup(
-        popupPositionProvider = remember { Whole },
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, clippingEnabled = false)
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.18f))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-        ) {
-            var window by remember { mutableStateOf(IntSize.Zero) }
-            Box(Modifier.fillMaxSize().onSizeChanged { window = it })
-            var size by remember { mutableStateOf(IntSize.Zero) }
-            Palette(
-                actions,
-                onDismiss,
-                Modifier
-                    .offset { IntOffset(((window.width - size.width) / 2).coerceAtLeast(edge), bounds.bottom.roundToInt() + gap) }
-                    .onSizeChanged { size = it }
-            )
-        }
-    }
 }
 
 /** The most copies "Send again" makes at once, so that the carrier does not take them for spam. */
@@ -689,25 +383,4 @@ private fun CountField(state: androidx.compose.foundation.text.input.TextFieldSt
         inputTransformation = transformation,
         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary)
     )
-}
-
-/** Grows from small with a spring, the second part a beat after the first. */
-@Composable
-private fun Modifier.popIn(order: Int): Modifier {
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(30L * order)
-        grow.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 600f))
-    }
-    return graphicsLayer {
-        val s = 0.6f + 0.4f * grow.value
-        scaleX = s
-        scaleY = s
-        alpha = grow.value.coerceIn(0f, 1f)
-    }
-}
-
-/** The popup over the whole window, its parts placed inside by the message's bounds. */
-private object Whole : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }

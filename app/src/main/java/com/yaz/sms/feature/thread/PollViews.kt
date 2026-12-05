@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import com.yaz.sms.core.common.takeWhole
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -133,6 +131,10 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
     val myChoice = mine.map(Polls::choiceOf).firstOrNull { it >= 0 } ?: -1
     val accent = MaterialTheme.colorScheme.primary
     val track = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.06f)
+    // The bars on the theme's springs (Suite U19): the first growth on the slow spatial spec, each vote's share on the
+    // default one, the chosen bar's press on the fast one.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Poll, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
@@ -146,15 +148,15 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
             val grown = remember { Animatable(0f) }
             LaunchedEffect(Unit) {
                 delay(60L * i)
-                grown.animateTo(1f, tween(600))
+                grown.animateTo(1f, motion.slowSpatialSpec())
             }
-            val fill by animateFloatAsState(share, spring(dampingRatio = 0.7f, stiffness = 240f), label = "share")
+            val fill by animateFloatAsState(share, motion.defaultSpatialSpec(), label = "share")
             val chosen = i == myChoice
             val press = remember { Animatable(1f) }
             LaunchedEffect(chosen) {
                 if (chosen) {
                     press.snapTo(0.94f)
-                    press.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 500f))
+                    press.animateTo(1f, motion.fastSpatialSpec())
                 }
             }
             Box(

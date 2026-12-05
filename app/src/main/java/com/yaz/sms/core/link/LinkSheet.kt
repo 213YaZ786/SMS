@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +70,11 @@ import kotlinx.coroutines.launch
  * Share and Cancel. Open is the one filled button and opens the cleaned address through [onOpen],
  * the app's own way out (the readers' SafeUriHandler.openOut, SMS's view intent).
  *
+ * A link of one of our readers' sites ([OurReaders]: x.com, bsky.app, linkedin.com, reddit.com) is
+ * offered to that reader first: "Open in Yiḍ", filled, when the reader is installed and ours (Open
+ * then stays, unfilled), else one line "Yiḍ reads this" with Install, which opens the reader's page
+ * in Store; nothing when Store is missing, nor in the reader itself.
+ *
  * [expand], when the app has a way to ask a site where its link leads, adds Expand: it follows
  * the redirects on a tap and shows the address they end at (the shortener is contacted, nobody
  * else). Built as the dialogs of the base are: Dialog with DialogPane
@@ -77,13 +83,14 @@ import kotlinx.coroutines.launch
  *
  * Shared across the apps of this base: edit Modules/shared, then run sync.sh.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LinkSheet(
     url: String,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
     extraWarnings: List<LinkWarnings.Warning> = emptyList(),
-    expand: (suspend (String) -> String?)? = null
+    expand: (suspend (String) -> LinkExpansion)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -91,10 +98,20 @@ fun LinkSheet(
     // The address on show: the one given, then where Expand found it leads.
     var shown by remember(url) { mutableStateOf(url) }
     var expanding by remember(url) { mutableStateOf(false) }
-    var nothingMore by remember(url) { mutableStateOf(false) }
+    // What the last Expand could not give: the site says nothing more, or could not be reached.
+    var expandLine by remember(url) { mutableStateOf<String?>(null) }
+    // The site gave no address: the same answer would come again, so Expand leaves (Unreached keeps it, a retry).
+    var expandStays by remember(url) { mutableStateOf(false) }
     val clean = remember(shown) { LinkCleaner.clean(shown) }
     val found = remember(shown) { ClearUrls.inspect(shown) }
     val host = remember(clean) { LinkWarnings.host(clean) }
+    // Our reader of the link's site, never the app showing the sheet: its package when installed and ours, else the
+    // intent of its page in Store (null without Store).
+    val reader = remember(clean) { OurReaders.readerFor(clean)?.takeUnless { OurReaders.isThisApp(context, it) } }
+    val readerPackage = remember(reader) { reader?.let { OurReaders.installedPackage(context, it) } }
+    val storePage = remember(reader, readerPackage) {
+        if (reader != null && readerPackage == null) OurReaders.storePage(context, reader.packageName) else null
+    }
     val warnings = remember(clean, found, extraWarnings) {
         val notes = ArrayList<LinkWarnings.Warning>()
         // What the cleaning took off, said once.
@@ -110,7 +127,12 @@ fun LinkSheet(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        DialogPane {
+        // The pane is the window's whole content: framed as ZoneAlertDialog's (24 dp from each side, a tap there closes
+        // the sheet, 560 dp at most), centred by the window's DialogLayout (internalOnLayout), the screen blurred behind.
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/window/AndroidDialog.android.kt#DialogLayout
+        // not ported: updateProperties, internalOnMeasure, getMaxDialogHeightExcludingInsets, internalOnLayout, setContent (the dialog's window, Compose's own)
+        // not ported: onApplyWindowInsets, insetValue, onStart, onProgress, Content, isInsideContent (the window's insets, composition and touch, Compose's own)
+        DialogPane(onDismissRequest = onDismiss) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -158,13 +180,55 @@ fun LinkSheet(
                         )
                     }
                 }
-                if (nothingMore) {
+                expandLine?.let { line ->
                     Text(
-                        "It leads nowhere else",
-                        style = MaterialTheme.typography.bodySmall,
+                        line,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                // Our reader, as URLCheck's updateSpinner names its Open button after the first app that takes the
+                // link (here the reader of the link's site, once installed and ours); missing, its page in Store.
+                // https://github.com/TrianguloY/URLCheck/blob/master/app/src/main/java/com/trianguloy/urlchecker/modules/list/OpenModule.java#updateSpinner
+                // not ported: the other apps' popup menu, the referrer and rejected filters, lastOpened's sort, the icon
+                // (one reader per site; the browser's Open below stays the way to any other app)
+                // The reader missing, Store there: one line, a label on the page and its Install button, wrapping under
+                // each other when the text is large, as a FlowRow of Compose's flow layouts.
+                // https://developer.android.com/develop/ui/compose/layouts/flow
+                if (reader != null && storePage != null) {
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${reader.name} reads this",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        QuietButton(onClick = {
+                            onDismiss()
+                            runCatching { context.startActivity(storePage) }
+                        }) {
+                            Text("Install", textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                // The reader installed and ours: its button comes first and is the filled one.
+                if (reader != null && readerPackage != null) {
+                    LinkButtons(
+                        listOf(
+                            LinkAction("Open in ${reader.name}", main = true) {
+                                haptics.firm()
+                                onDismiss()
+                                // A reader that cannot take this link after all leaves it to the app's own way out.
+                                runCatching { context.startActivity(openUrl(clean, readerPackage)) }.onFailure { onOpen(clean) }
+                            }
+                        )
                     )
                 }
                 LinkButtons(
@@ -177,16 +241,24 @@ fun LinkSheet(
                             haptics.tick()
                             share(context, clean)
                         })
-                        if (expand != null) {
+                        // Expand only while the address on show is a known shortener's: it leaves once the address lands elsewhere.
+                        if (expand != null && host != null && !expandStays && Shorteners.isShortener(host.encoded)) {
                             // "Expanding" is the longer label: the buttons are measured on it, so they do not move.
                             add(LinkAction(if (expanding) "Expanding" else "Expand", measureAs = "Expanding", enabled = !expanding) {
                                 haptics.tick()
                                 expanding = true
-                                nothingMore = false
+                                expandLine = null
                                 scope.launch {
-                                    val end = expand(clean)
+                                    val answer = expand(clean)
                                     expanding = false
-                                    if (end != null && LinkCleaner.clean(end) != clean) shown = end else nothingMore = true
+                                    when (answer) {
+                                        is LinkExpansion.Lands -> shown = answer.url
+                                        is LinkExpansion.Stays -> {
+                                            expandStays = true
+                                            expandLine = "${host.encoded} gives no address"
+                                        }
+                                        LinkExpansion.Unreached -> expandLine = "${host.encoded} could not be reached"
+                                    }
                                 }
                             })
                         }
@@ -195,7 +267,8 @@ fun LinkSheet(
                 LinkButtons(
                     listOf(
                         LinkAction("Cancel", onClick = onDismiss),
-                        LinkAction("Open", main = true) {
+                        // The browser's Open: filled unless our reader's button above is.
+                        LinkAction("Open", main = readerPackage == null) {
                             haptics.firm()
                             onDismiss()
                             onOpen(clean)
@@ -205,6 +278,38 @@ fun LinkSheet(
             }
         }
     }
+}
+
+/**
+ * The link for our reader [packageName]: URLCheck's OpenDialog.openUrl, a new VIEW intent of the address given to one
+ * package, with the flags it applies (Flags.applyGlobalFlags, here FLAG_ACTIVITY_NEW_TASK, as the sheet may sit over any
+ * context). Nothing else rides on it: no extra, no grant, no component.
+ * https://github.com/TrianguloY/URLCheck/blob/master/app/src/main/java/com/trianguloy/urlchecker/modules/list/OpenModule.java#openUrl
+ * not ported: the original VIEW intent kept, the chosen component, cTabs, incognito, rejectionDetector, lastOpened and
+ * closeOpenPref (URLCheck's own options; the sheet has one reader per site and closes itself)
+ */
+internal fun openUrl(url: String, packageName: String): Intent {
+    // replace with new VIEW intent
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    intent.setPackage(packageName)
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return intent
+}
+
+/**
+ * What a site answered to Expand (RedirectResolver.expand): where the link ends, nothing more, or no answer.
+ * Taken from LinkSheet's own state (shown, nothingMore), the three outcomes of its Expand told apart:
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/LinkSheet.kt#LinkSheet
+ */
+sealed interface LinkExpansion {
+    /** The chain of redirects ended at [url]. */
+    data class Lands(val url: String) : LinkExpansion
+
+    /** The first answer was no redirect (its [status]): the site gives no other address. */
+    data class Stays(val status: Int) : LinkExpansion
+
+    /** Network down, host refused, no Location, or too many hops. */
+    data object Unreached : LinkExpansion
 }
 
 /** One button of [LinkButtons]; [main] is the one filled button, [measureAs] the label the width is measured on. */

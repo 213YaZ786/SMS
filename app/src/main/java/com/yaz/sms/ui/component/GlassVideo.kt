@@ -566,7 +566,7 @@ fun GlassVideo(
                             modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
                         ) {
                             val shownAt = dragging?.let { (it * duration).toLong() } ?: position
-                            Text(clock(shownAt), style = MaterialTheme.typography.labelMedium)
+                            Text(clock(shownAt), style = MaterialTheme.typography.labelLarge)
                             // The thumb glides linearly over the poll interval instead of stepping every 250 ms; the dragged
                             // value is shown as it is (snap), and held after the release, as the seek's position is set at once.
                             val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -598,7 +598,7 @@ fun GlassVideo(
                                 ),
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
                             )
-                            Text(clock(duration), style = MaterialTheme.typography.labelMedium)
+                            Text(clock(duration), style = MaterialTheme.typography.labelLarge)
                             Text(
                                 "${speedLabel(speed)}×",
                                 style = MaterialTheme.typography.labelLarge,

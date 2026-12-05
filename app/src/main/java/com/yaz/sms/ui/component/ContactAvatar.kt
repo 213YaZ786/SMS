@@ -70,22 +70,25 @@ fun ContactAvatar(name: String?, photo: String?, size: Dp, modifier: Modifier = 
         val tone = look?.color?.let { Color(it) }
         // On their colour the letters take white or black, whichever reads.
         val ink = when {
-            tone == null -> MaterialTheme.colorScheme.primary
+            tone == null -> if (flat) MaterialTheme.colorScheme.primary else ItemLeadingAvatarLabelColor
             tone.luminance() > 0.5f -> Color.Black.copy(alpha = 0.8f)
             else -> Color.White
         }
         // Flat: the colour is plain (nothing behind it to show through), else the neutral tonal circle.
+        // A tap's disc without a photo or a colour of its own is a list item's avatar: on the card's zone
+        // tone the neutral disc was lost, the primary container stands out from it.
         val ground = when {
             bitmap != null -> null
             tone != null -> if (flat) tone else tone.copy(alpha = 0.85f)
             flat -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> null
+            else -> ItemLeadingAvatarColor
         }
         Box(
             contentAlignment = Alignment.Center,
             modifier = if (ground != null) Modifier.fillMaxSize().clip(CircleShape).background(ground) else Modifier
         ) {
-            val letter = look?.letters?.takeIf { it.isNotBlank() } ?: name?.firstOrNull { it.isLetter() }?.uppercase()
+            // The name's first letter or digit; a name of symbols alone keeps the person glyph.
+            val letter = look?.letters?.takeIf { it.isNotBlank() } ?: name?.firstOrNull { it.isLetterOrDigit() }?.uppercase()
             when {
                 bitmap != null -> Image(
                     bitmap,
@@ -121,3 +124,14 @@ fun ContactAvatar(name: String?, photo: String?, size: Dp, modifier: Modifier = 
     if (flat) Box(modifier.size(size), contentAlignment = Alignment.Center) { face() }
     else ZoneSurface(shape = CircleShape, modifier = modifier.size(size)) { face() }
 }
+
+// Material's list item avatar roles, read from the theme's scheme as the tokens name them.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ListTokens.kt#ItemLeadingAvatarColor
+// not ported: ItemLeadingAvatarLabelFont, ItemLeadingAvatarShape, ItemLeadingAvatarSize (the letters are
+// sized from the circle so a 200 % font stays inside it, the circle is already CornerFull, each caller
+// gives its size) and the other list item tokens (no list item is drawn here).
+private val ItemLeadingAvatarColor: Color
+    @Composable get() = MaterialTheme.colorScheme.primaryContainer
+
+private val ItemLeadingAvatarLabelColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onPrimaryContainer

@@ -137,7 +137,7 @@ class ScreenSecurityDraftScreenshotTest {
                 SettingsHeaderSpacer(padding)
                 Spacer(Modifier.height(24.dp))
                 SettingsSectionTitle("Appearance")
-                SettingsTileGrid(appearanceTiles) {}
+                SettingsTileGrid(appearanceTiles)
                 Spacer(Modifier.padding(bottom = 24.dp))
             }
         }

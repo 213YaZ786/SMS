@@ -11,9 +11,11 @@ plugins {
 
 android {
     namespace = "com.yaz.sms"
-    // 37 because Compose compiles against it, and the phone app follows the
-    // newest platform rules for calls, notifications and permissions.
-    compileSdk = 37
+    // API 37.2: Material 3 1.5 compiles against the minor level; AGP 9's compileSdk spec, as Contacts' and
+    // Frontr's app/build.gradle.kts. The phone app follows the newest platform rules for calls and notifications.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.yaz.sms"

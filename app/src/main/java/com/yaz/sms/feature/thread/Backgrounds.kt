@@ -318,6 +318,8 @@ private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, order: I
             Modifier
                 .size(84.dp, 112.dp)
                 .clip(shape)
+                // Functional, not a glass edge (Suite U19): the chosen swatch's ring is the selection mark; the others keep
+                // an outlined card's 1 dp outlineVariant, so a pale ground stays seen on a pale page.
                 .then(if (chosen) Modifier.border(2.5.dp, accent, shape) else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
                 .clickable(onClick = onClick)
                 .drawBehind {

@@ -30,9 +30,10 @@ import androidx.compose.ui.graphics.luminance
  *
  * Material You gives the colour, the glass gives the matter. Every zone of
  * the app, and the few controls floating above it, is a pane of glass: it
- * bends what lies behind it near its edges (lensing), takes a light tint of
- * the theme, and catches the light in a bright hairline, brighter on its top
- * and bottom edges. No drop shadow: the shapes stay those of the app.
+ * bends what lies behind it near its edges (lensing) and takes a light tint of
+ * the theme, inside its shape only. No rim, bevel, specular or glass shadow
+ * (Suite U19, 2026-12-03): borders, outlines and elevation are Material 3's
+ * own, by component; with glass off the app is stock Material You.
  *
  * Behind the zones lies an ambient light: soft halos in the wallpaper's
  * colours over the page's own ground. Because that light is known, a zone
@@ -62,8 +63,8 @@ class GlassLook(
     val accentTint: Color,
     /**
      * The quiet glass: what lies behind, with Kyant0's colour controls, a blur and its lens (a floating
-     * pane over a backdrop, see GlassBackdrop), one flat translucent tint (DialogContent's containerColor)
-     * and the hairline rim; no bevel, specular or shadow. Kyant0/AndroidLiquidGlass's DialogContent
+     * pane over a backdrop, see GlassBackdrop) and one flat translucent tint (DialogContent's containerColor),
+     * inside the shape. Kyant0/AndroidLiquidGlass's DialogContent
      * (Apache-2.0), https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/DialogContent.kt
      * (the user, 2026-11-06: too opaque, no liquid inside).
      */
@@ -88,9 +89,16 @@ fun glassLookOf(scheme: ColorScheme, quiet: Boolean = false): GlassLook {
     val dark = scheme.background.luminance() < 0.5f
     // Quiet: DialogContent's containerColor, Kyant0/AndroidLiquidGlass (Apache-2.0),
     // https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/DialogContent.kt
-    // (alpha 0.6 by day, 0.4 by night), laid over its blur, colour controls and lens. The colour is the
-    // scheme's surfaceContainer, not a fixed grey, so the glass follows Material You.
-    val quietFill = scheme.surfaceContainer.copy(alpha = if (dark) 0.4f else 0.6f)
+    // (alpha 0.25 by day since point 56, the page's blur reads through the dock; 0.4 by night), laid over its blur,
+    // colour controls and lens. The colour is the scheme's surfaceContainer, not a fixed grey, so the glass follows Material You.
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/glass/Glass.kt#rememberGlassLook
+    val quietFill = scheme.surfaceContainer.copy(alpha = if (dark) 0.4f else 0.25f)
+    // A quiet zone on the page (ZoneSurface: a card, a tile, a row) takes Material's filled card role, so it stands apart
+    // from the ground by its tone as Material separates surfaces, at the dialog pane's own alphas (ZoneDialog's dialogGlass,
+    // 0.72 by day, 0.62 by night); a floating pane keeps quietFill (floatTint), its blur showing through.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/FilledCardTokens.kt#ContainerColor
+    // (FilledCardTokens.ContainerColor = ColorSchemeKeyTokens.SurfaceContainerHighest)
+    val quietZone = scheme.surfaceContainerHighest.copy(alpha = if (dark) 0.62f else 0.72f)
     return GlassLook(
         dark = dark,
         ground = scheme.background,
@@ -101,11 +109,11 @@ fun glassLookOf(scheme: ColorScheme, quiet: Boolean = false): GlassLook {
             Halo(0.80f, 0.95f, 0.40f, scheme.primary.copy(alpha = 0.22f))
         ),
         // Clear enough for the light behind to show through, as polished glass.
-        zoneTint = if (quiet) quietFill else if (dark) scheme.surfaceContainerLow.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.32f),
+        zoneTint = if (quiet) quietZone else if (dark) scheme.surfaceContainerLow.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.32f),
         floatTint = if (quiet) quietFill else if (dark) scheme.surfaceContainerLow.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.42f),
         // By night a deep wash of the accent, so what sits on it reads light as all the night's text.
-        // By day as clear as the floating glass (0.70 drowned the rim and the bevel: a flat disc,
-        // the send button, 2026-10-17), so a chosen or prominent pane stays polished glass.
+        // By day as clear as the floating glass (0.70 gave a flat disc, the send button, 2026-10-17),
+        // so a chosen or prominent pane stays glass.
         accentTint = if (dark) scheme.primary.copy(alpha = 0.30f) else scheme.primaryContainer.copy(alpha = 0.42f),
         quiet = quiet
     )

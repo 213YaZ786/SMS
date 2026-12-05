@@ -83,6 +83,12 @@
              https://developer.android.com/training/package-visibility/declaring -->
         <package android:name="com.yaz.language" />
         <package android:name="com.yaz.language.debug" />
+        <!-- Our readers, whose links the link sheet opens in them (OurReaders), as Frontr's manifest
+             (https://github.com/213YaZ786/Frontr/blob/main/app/src/main/AndroidManifest.xml#queries). -->
+        <package android:name="com.mtga.app" />
+        <package android:name="com.yid.app" />
+        <package android:name="com.linkedout.app" />
+        <package android:name="com.frontr.app" />
         <intent>
             <action android:name="com.dialer.app.action.SHOW_NUMBER" />
             <data android:scheme="tel" />

@@ -16,10 +16,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -34,7 +33,9 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 
@@ -100,17 +101,49 @@ private class GlassSourceNode(var backdrop: GlassBackdrop, var look: GlassLook) 
 }
 
 /**
- * A control floating over [backdrop], in glass: what lies under it, bent
- * near its edges and barely frosted, in [tint], with the rim light. No
- * shadow. Below Android 13 the lens is left out: frosted glass and the rim.
+ * Material 3's elevation levels, for the floating panes' resting shadow by role
+ * (Suite U19, 2026-12-03): Level3 a FAB, the search capsule, a dialog; Level2 a
+ * floating toolbar (the dock), a menu; Level0 zones, cards, tiles, rows, buttons.
  */
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ElevationTokens.kt#Level3
+object ElevationTokens {
+    val Level0: Dp = 0.0.dp
+    val Level1: Dp = 1.0.dp
+    val Level2: Dp = 3.0.dp
+    val Level3: Dp = 6.0.dp
+    val Level4: Dp = 8.0.dp
+    val Level5: Dp = 12.0.dp
+}
+
+/**
+ * A control floating over [backdrop], in glass: what lies under it, bent
+ * near its edges and barely frosted, in [tint], inside its shape only: no rim,
+ * bevel or glass shadow (Suite U19, 2026-12-03). [shadowElevation] is
+ * Material's resting elevation for the control's role (ElevationTokens), drawn
+ * as Material's Surface draws it, under the opaque body. Below Android 13 the
+ * lens is left out: frosted glass.
+ */
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Surface.kt#Surface
+// Port of Surface's private Modifier.surface: the graphics layer's shadowElevation in the shape, clip false; its
+// border is not ported (the glass draws none, Suite U19), its background and clip are the glass body below.
 fun Modifier.glassFloating(
     backdrop: GlassBackdrop,
     shape: Shape,
     look: GlassLook,
     tint: Color = look.floatTint,
-    lens: Float = 1f
-): Modifier = this then GlassFloatingElement(backdrop, shape, look, tint, lens)
+    lens: Float = 1f,
+    shadowElevation: Dp = ElevationTokens.Level0
+): Modifier = this.then(
+    if (shadowElevation > 0.dp) {
+        Modifier.graphicsLayer {
+            this.shadowElevation = shadowElevation.toPx()
+            this.shape = shape
+            clip = false
+        }
+    } else {
+        Modifier
+    }
+) then GlassFloatingElement(backdrop, shape, look, tint, lens)
 
 private data class GlassFloatingElement(
     val backdrop: GlassBackdrop,
@@ -180,26 +213,13 @@ private class GlassFloatingNode(
                 .getOrNull()
             effectKey = key
         }
-        // The zones' soft shadow (GlassZone), so a round action over the white of the ground still shows
-        // as glass (the user, 2026-10-28: "on dirait pas du liquid glass"), as iOS 26's buttons keep theirs.
-        // Quiet glass has no shadow (Kyant0's DialogContent draws its dialog with none,
-        // https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/DialogContent.kt;
-        // the user, 2026-11-01).
-        if (!look.quiet) drawIntoCanvas { canvas ->
-            val paint = androidx.compose.ui.graphics.Paint().apply { color = look.ground }
-            paint.asFrameworkPaint().setShadowLayer(10f * density, 0f, 3.5f * density, android.graphics.Color.argb(if (look.dark) 110 else 34, 0, 0, 0))
-            canvas.drawOutline(outline, paint)
-        }
+        // No glass shadow and no rim (Suite U19): the resting shadow is Material's, by role (shadowElevation).
         clipPath(Path().apply { addOutline(outline) }) {
             translate(-margin.toFloat(), -margin.toFloat()) { drawLayer(own) }
         }
-        if (look.quiet) {
-            // The layer with its colour controls, blur and lens, DialogContent's flat tint (onDrawSurface), the hairline.
+        if (look.quiet || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) {
+            // The layer with its colour controls, blur and lens, DialogContent's flat tint (onDrawSurface).
             drawOutline(outline, tint)
-            drawOutline(outline, rimBrush(look, size.height), style = Stroke(width = 1.4f * density))
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) {
-            drawOutline(outline, tint)
-            drawOutline(outline, rimBrush(look, size.height), style = Stroke(width = 1.2f * density))
         }
         drawContent()
     }
@@ -316,7 +336,7 @@ private fun colorControlsColorFilter(
 // RoundedRectSDF and RoundedRectRefractionShaderString, as they are.
 // https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/backdrop/src/commonMain/kotlin/com/kyant/backdrop/internal/Shaders.kt#RoundedRectRefractionShaderString
 // not ported: RoundedRectRefractionWithDispersionShaderString (Kyant0's dialog passes chromaticAberration false),
-// DefaultHighlightShaderString and the other highlight shaders (our rim is rimBrush)
+// DefaultHighlightShaderString and the other highlight shaders (no rim or highlight on our glass, Suite U19)
 private const val RoundedRectSDF = """
 float radiusAt(float2 coord, float4 radii) {
     if (coord.x >= 0.0) {
@@ -403,7 +423,6 @@ private const val LENS_AGSL = """
         float2 src = centre + q * (1.0 - 0.05 * lens) - n * k * lens * 20.0 * dpr;
         half4 s = content.eval(src);
         half3 c = mix(s.rgb, tint.rgb, tint.a);
-        c = lightGlass(c, rimLight(depth, highlightNormal(q, b, float4(radius)), dpr, dark, 0.0, min(b.x, b.y)), dark);
         return half4(c, 1.0);
     }
 """

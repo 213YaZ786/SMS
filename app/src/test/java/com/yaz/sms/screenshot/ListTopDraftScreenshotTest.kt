@@ -83,14 +83,20 @@ class ListTopDraftScreenshotTest {
         recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
     )
 
-    private fun capture(name: String, body: @Composable () -> Unit) {
-        listOf(Triple("phone", "w411dp-h914dp-420dpi", false), Triple("phone", "w411dp-h914dp-420dpi", true), Triple("tablet", "w1280dp-h800dp-320dpi", false))
+    // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook: the look is
+    // null and the list is stock Material 3 (Suite U19), drawn on the phone only, by day and by night, as
+    // `<name>_plain_phone_*` (Frontr's ScreenshotBase.capture).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#capture
+    // not ported: interact, window and the picture key (one screen per test here), ReadableScroll (the list keeps its own column)
+    private fun capture(name: String, plain: Boolean = false, body: @Composable () -> Unit) {
+        val devices = listOf(Triple("phone", "w411dp-h914dp-420dpi", false), Triple("phone", "w411dp-h914dp-420dpi", true), Triple("tablet", "w1280dp-h800dp-320dpi", false))
+        (if (plain) devices.take(2) else devices)
             .forEach { (device, qualifiers, night) ->
                 RuntimeEnvironment.setQualifiers(qualifiers)
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
                         AppTheme(darkTheme = night, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                             CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                                 Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) { body() }
                             }
@@ -98,10 +104,8 @@ class ListTopDraftScreenshotTest {
                     }
                 }
                 compose.waitForIdle()
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
+                val path = "src/test/screenshots/${name}${if (plain) "_plain" else ""}_${device}_${if (night) "dark" else "light"}.png"
+                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
             }
     }
 
@@ -186,4 +190,9 @@ class ListTopDraftScreenshotTest {
 
     @Test
     fun menu() = capture("list_top_menu_draft") { Top(open = true) }
+
+    // "Glass effects" off: stock Material 3 (Suite U19); the list's top with capture's plain, as Frontr's appearancePlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#appearancePlain
+    @Test
+    fun closedPlain() = capture("list_top_draft", plain = true) { Top(open = false) }
 }

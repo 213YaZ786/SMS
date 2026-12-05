@@ -1029,7 +1029,7 @@ internal object RoomListState {
 
 /**
  * RoomListContextMenu: the menu of one room. Element X shows it in a ModalBottomSheet; HoldMenu lifts the card where it
- * stands over the blurred list instead, the actions as round glass tiles under it. Each click does what the eventSink's
+ * stands over the blurred list instead, the actions as GlassMenu's groups under it. Each click does what the eventSink's
  * event did, through the list's handlers.
  * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/home/impl/src/main/kotlin/io/element/android/features/home/impl/roomlist/RoomListContextMenu.kt#RoomListContextMenu
  * not ported: ModalBottomSheet and scrollable (HoldMenu's own window), HideContextMenu and RoomListEvent (onDismiss and
@@ -1076,7 +1076,7 @@ internal fun RoomListContextMenu(
  * report and leave in the destructive style (leave is Delete, which moves to the Trash). Archive and Select take the
  * place of the room's Settings row; in Spam the report row is Not spam.
  * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/home/impl/src/main/kotlin/io/element/android/features/home/impl/roomlist/RoomListContextMenu.kt#RoomListModalBottomSheetContent
- * not ported: the Column with verticalScroll and the ListItem rows (HoldPalette draws the tiles), the room name's
+ * not ported: the Column with verticalScroll and the ListItem rows (HoldMenu draws GlassMenu's groups), the room name's
  * ListItem and FontStyle.Italic (the card is the heading), ListItemContent.Switch and ListItemStyle, stringResource and
  * CompoundIcons (Material Symbols of AppIcons)
  */
@@ -1099,10 +1099,11 @@ internal fun RoomListModalBottomSheetContent(
     if (contextMenu.hasNewContent) HoldAction(AppIcons.DoneAll, "Mark read") { onRoomMarkReadClick() }
     else HoldAction(AppIcons.MarkUnread, "Mark unread") { onRoomMarkUnreadClick() },
     HoldAction(AppIcons.SelectAll, "Select") { onRoomSelectClick() },
-    HoldAction(AppIcons.Delete, "Delete", danger = true) { onLeaveRoomClick() },
+    // Report room and Leave room in ListItemStyle.Destructive, report first: HoldMenu puts them in its last group, in red.
     if (contextMenu.isSpam) HoldAction(AppIcons.ReportOff, "Not spam") { onNotSpamClick() }
-    else if (canReportRoom) HoldAction(AppIcons.Report, "Report spam") { onReportRoomClick() }
-    else null
+    else if (canReportRoom) HoldAction(AppIcons.Report, "Report spam", danger = true) { onReportRoomClick() }
+    else null,
+    HoldAction(AppIcons.Delete, "Delete", danger = true) { onLeaveRoomClick() }
 )
 
 /**

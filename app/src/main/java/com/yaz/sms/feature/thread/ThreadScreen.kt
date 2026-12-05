@@ -1650,9 +1650,9 @@ private fun rememberCallChoices(phone: String, encrypted: Boolean, canCall: Bool
  */
 @OptIn(ExperimentalFoundationApi::class)
 /**
- * A message in glass, as iOS's bubbles: its rim lit all round, the sides as
- * well as the top and the bottom, following its tail; one's own is coloured
- * glass of the accent (a GlassLook with its tint), never a flat wash over it.
+ * A message in glass, as iOS's bubbles, following its tail, with no border effect (Suite U19): the glass lives
+ * inside the bubble's shape; one's own is coloured glass of the accent (a GlassLook with its tint), never a flat
+ * wash over it.
  */
 @Composable
 private fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
@@ -1679,7 +1679,7 @@ private fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolean
         else -> scheme.onPrimaryContainer
     }
     androidx.compose.material3.Surface(
-        modifier = modifier.glassZone(shape, glass, lens = 1f, flanks = 1f),
+        modifier = modifier.glassZone(shape, glass, lens = 1f),
         shape = shape,
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = ink,
@@ -2177,17 +2177,19 @@ private fun Bubble(
                     MessageAction(AppIcons.Delete, "Delete", danger = true) { confirmDelete = true }
                 ),
                 onReact = { emoji -> react(emoji) },
-                mine = mine,
                 onDismiss = { menuOpen = false },
                 // The picker lives in the screen, not in this list item (see ThreadScreen's emojiPick): the item leaves
                 // the composition when the keyboard shrinks the list.
                 onMoreReactions = if (rich != null || onSmsReact != null) ({ onPickEmoji { emoji -> react(emoji) } }) else null
             ) {
                 if (big != null) BigEmojiRow(big, 0)
-                // The bubble's own shape, its cluster corners, with what it holds (tiles that open nothing).
+                // The bubble's own shape, its cluster corners, with what it holds (tiles that open nothing). Lifted over
+                // the blurred screen it floats as a menu does: Material's menu elevation, Level2, drawn only with glass
+                // off (a glass zone draws no shadow, Suite U19).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ElevationTokens.kt#Level2
                 else ZoneSurface(
                     shape = shape,
-                    accent = mine, shadowElevation = 8.dp
+                    accent = mine, shadowElevation = com.yaz.sms.ui.glass.ElevationTokens.Level2
                 ) {
                     MessageBody(
                         words = text, plain = shown, blurred = false,
@@ -2582,9 +2584,10 @@ private fun linked(
 }
 
 /**
- * Under a message's words: a capsule of red liquid glass with the warning
- * sign, popping in as the message shows, the sign beating once; a tap
- * says why and where the link goes.
+ * Under a message's words: a capsule of red with the warning sign, popping in as the message shows, the sign beating
+ * once; a tap says why and where the link goes. No border effect (Suite U19): the red wash alone inside the capsule's
+ * shape, no light caught on top nor rim; the pop and the beat on the theme's fast spatial spring.
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
  */
 @Composable
 private fun SuspiciousCapsule(several: Boolean, dangerous: Boolean, onClick: () -> Unit) {
@@ -2592,11 +2595,12 @@ private fun SuspiciousCapsule(several: Boolean, dangerous: Boolean, onClick: () 
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val pop = remember { Animatable(0.6f) }
     val beat = remember { Animatable(1f) }
+    val motion = MaterialTheme.motionScheme
     LaunchedEffect(Unit) {
-        launch { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
+        launch { pop.animateTo(1f, motion.fastSpatialSpec()) }
         delay(160)
-        beat.animateTo(1.3f, androidx.compose.animation.core.tween(110))
-        beat.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f))
+        beat.animateTo(1.3f, motion.fastSpatialSpec())
+        beat.animateTo(1f, motion.fastSpatialSpec())
     }
     val shape = CircleShape
     Row(
@@ -2610,21 +2614,9 @@ private fun SuspiciousCapsule(several: Boolean, dangerous: Boolean, onClick: () 
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
             }
             .clip(shape)
-            // Red glass: the colour through it, light caught on top, a soft rim all around.
+            // The red through the capsule, inside its shape only.
             .drawBehind {
                 drawRect(Brush.verticalGradient(listOf(red.copy(alpha = if (dark) 0.30f else 0.20f), red.copy(alpha = if (dark) 0.18f else 0.10f))))
-                drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.10f else 0.35f), 0.5f to Color.Transparent))
-                val r = size.height / 2
-                listOf(1f to 0.55f, 3f to 0.22f).forEach { (dp, k) ->
-                    val w = dp.dp.toPx()
-                    drawRoundRect(
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f * k), red.copy(alpha = 0.6f * k))),
-                        topLeft = Offset(w / 2, w / 2),
-                        size = Size(size.width - w, size.height - w),
-                        cornerRadius = CornerRadius(r - w / 2),
-                        style = Stroke(w)
-                    )
-                }
             }
             .clickable(onClickLabel = "Why", onClick = onClick)
             .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)

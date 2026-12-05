@@ -33,12 +33,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -51,6 +58,8 @@ import com.yaz.sms.data.sms.Messages
 import com.yaz.sms.ui.component.EmptyZone
 import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.FloatingTop
+import com.yaz.sms.ui.component.HoldAction
+import com.yaz.sms.ui.component.HoldMenu
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
@@ -128,53 +137,97 @@ internal fun StarredPage(thread: Long?, titleOf: (Message) -> String, onOpen: (M
 }
 
 /**
- * One starred message: its conversation's name, its words (or a word for its
- * media) and its date. Swiped or held, the star comes off, the star button
- * does it too (Jetpack Compose's SwipeToDismissBox,
- * https://developer.android.com/develop/ui/compose/touch-input/user-interactions/swipe-to-dismiss).
+ * One starred message: its conversation's name, its words (or a word for its media) and its date. Swiped, the star
+ * comes off, the star button does it too (Jetpack Compose's SwipeToDismissBox). Held, it opens the suite's long press
+ * menu instead of acting at once (point 30): the line lifted over the blurred page with Open, Copy and Unstar under it,
+ * as Frontr's FolderZone opens HoldMenu: a flag, the line's bounds, the line drawn again as `held`, the original hidden
+ * while the menu is open.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FolderZone
+ * not ported: editable (every starred line has its menu), the folder's Rename and Delete (Open, Copy, Unstar here)
  */
-@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun StarredLine(m: Message, name: String, onOpen: () -> Unit, onUnstar: () -> Unit) {
+    val context = LocalContext.current
     val haptics = rememberHaptics()
-    val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.ofEpochMilli(m.date).atZone(ZoneId.systemDefault()))
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
         if (value != SwipeToDismissBoxValue.Settled) onUnstar()
         value != SwipeToDismissBoxValue.Settled
     })
-    // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
-    val shape = ShapeDefaults.ExtraLarge
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    var menuOpen by remember { mutableStateOf(false) }
+    if (menuOpen) {
+        val widthDp = with(LocalDensity.current) { bounds.width.toDp() }
+        // The words alone are copied, never the word standing for a picture (ActionListPresenter's canBeCopied).
+        val said = com.yaz.sms.core.sms.Markup.plain(com.yaz.sms.core.sms.Effects.plain(com.yaz.sms.core.sms.SmsReactions.plain(m.body)))
+        HoldMenu(
+            bounds = bounds,
+            actions = listOfNotNull(
+                HoldAction(AppIcons.Message, "Open", run = onOpen),
+                if (canBeCopied(said)) HoldAction(AppIcons.Copy, "Copy") { copy(context, "Message", said) } else null,
+                HoldAction(AppIcons.StarOutline, "Unstar", run = onUnstar)
+            ),
+            onDismiss = { menuOpen = false }
+        ) {
+            Box(Modifier.width(widthDp)) { StarredBody(m, name, {}, {}, {}) }
+        }
+    }
     SwipeToDismissBox(
         state = state,
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
+        // Unstar shows only while the line is swiped, as the official TodoListItem draws its ground by dismissDirection:
+        // at rest nothing lies under the line's glass.
+        // https://github.com/android/snippets/blob/main/compose/snippets/src/main/java/com/example/compose/snippets/components/SwipeToDismissBox.kt#TodoListItem
+        // not ported: the two colours of its grounds (the word and its star stand on the page), ListItem (StarredBody)
         backgroundContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                Icon(AppIcons.StarOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("Unstar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            when (state.dismissDirection) {
+                SwipeToDismissBoxValue.Settled -> {}
+                else -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    Icon(AppIcons.StarOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Unstar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     ) {
-        ZoneSurface(
-            shape = shape,
-            modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
-                onClickLabel = "Open the conversation",
-                onLongClickLabel = "Unstar",
-                onClick = onOpen,
-                onLongClick = {
-                    haptics.firm()
-                    onUnstar()
-                }
-            )
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(starredText(m), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FloatingAction(AppIcons.Star, "Unstar", onUnstar, tint = MaterialTheme.colorScheme.primary)
+        StarredBody(m, name, onOpen, {
+            haptics.firm()
+            menuOpen = true
+        }, onUnstar)
+    }
+}
+
+/**
+ * The starred line's card, drawn in the list and again, lifted, in its menu, as Frontr's FolderBody beside FolderZone:
+ * the zone with its tap and its long press (onHold), the name, the words and the date, the star button.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FolderBody
+ * not ported: count, turn and the folder's rows (a starred line has none), onToggle, onRename, onDelete, onFile
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StarredBody(m: Message, name: String, onOpen: () -> Unit, onHold: () -> Unit, onUnstar: () -> Unit) {
+    val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.ofEpochMilli(m.date).atZone(ZoneId.systemDefault()))
+    val shape = ShapeDefaults.ExtraLarge
+    ZoneSurface(
+        shape = shape,
+        modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
+            onClickLabel = "Open the conversation",
+            onLongClickLabel = "More options",
+            onClick = onOpen,
+            onLongClick = onHold
+        )
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(starredText(m), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            FloatingAction(AppIcons.Star, "Unstar", onUnstar, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

@@ -19,7 +19,6 @@ import com.yaz.sms.ui.component.Haptics
 import android.media.MediaRecorder
 import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
@@ -598,7 +597,8 @@ private fun Transcript(part: MmsPart) {
             )
         }
         state == com.yaz.sms.core.voice.Transcriber.State.Working -> {
-            // Three dots that rise in turn while it listens.
+            // Three dots that rise in turn while it listens. Its own linear loop kept (Suite U19's exception): an endless
+            // wait has no end for a spring, infiniteRepeatable takes a duration-based spec and the motion scheme's are springs.
             val wave = androidx.compose.animation.core.rememberInfiniteTransition(label = "dots")
             val t by wave.animateFloat(0f, 3f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
@@ -633,9 +633,12 @@ private fun barsOf(context: Context, uri: Uri): List<Float> {
     }
 }
 
-/** The mic, grown while it records. */
+/**
+ * The mic, grown while it records, on the theme's fast spatial spring (Suite U19).
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+ */
 @Composable
 fun rememberMicScale(recording: Boolean): Float {
-    val scale by animateFloatAsState(if (recording) 1.5f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "mic")
+    val scale by animateFloatAsState(if (recording) 1.5f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "mic")
     return scale
 }

@@ -43,9 +43,13 @@ class UpdateNotice(private val context: Context, private val version: String) {
             Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        // GrapheneOS App Store's failure says what happened in a few words ("Installation failed"); the title names the
+        // version that failed, the text where to get it.
+        // https://github.com/GrapheneOS/AppStore/blob/main/app/src/main/res/values/strings.xml#notif_installation_failed
         post(
             base()
-                .setContentText("The update could not be installed. Tap to download it.")
+                .setContentTitle("SMS $version was not installed")
+                .setContentText("Download it from its page")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

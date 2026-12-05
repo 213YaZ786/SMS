@@ -181,11 +181,15 @@ class GuideDraftScreenshotTest {
         talk(7, "Meeting moved to Friday", "+34612345678") to "Sofía García"
     )
 
-    private fun themed(night: Boolean, body: @Composable () -> Unit) {
+    // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook: the look is null
+    // and the guide is stock Material 3 (Suite U19), Frontr's ScreenshotBase.capture.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#capture
+    // not ported: interact, window, the picture key and the devices (each test here gives its own), ReadableScroll
+    private fun themed(night: Boolean, plain: Boolean = false, body: @Composable () -> Unit) {
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
                 AppTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                    val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                     CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                         Box(Modifier.testTag("stage").fillMaxSize().clipToBounds().glassGround(look, MaterialTheme.colorScheme.background)) { body() }
                     }
@@ -209,6 +213,25 @@ class GuideDraftScreenshotTest {
                     roborazziOptions = options
                 )
             }
+        compose.mainClock.autoAdvance = true
+    }
+
+    // "Glass effects" off: stock Material 3 (Suite U19); the guide with themed's plain, on the phone by day and by night,
+    // as Frontr's appearancePlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#appearancePlain
+    @Test
+    fun guidePlain() {
+        compose.mainClock.autoAdvance = false
+        RuntimeEnvironment.setQualifiers("w411dp-h914dp-420dpi")
+        listOf(false, true).forEach { night ->
+            themed(night, plain = true) { WelcomeContent(tiles, reopened = false, onStart = {}) }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(500)
+            compose.onRoot().captureRoboImage(
+                "src/test/screenshots/guide_draft_plain_phone_${if (night) "dark" else "light"}.png",
+                roborazziOptions = options
+            )
+        }
         compose.mainClock.autoAdvance = true
     }
 

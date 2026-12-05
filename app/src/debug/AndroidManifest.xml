@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: a way for tests to hand the app an invite. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Our readers' debug builds, for the link sheet in a debug build (OurReaders), as Frontr's
+         (https://github.com/213YaZ786/Frontr/blob/main/app/src/debug/AndroidManifest.xml#queries). -->
+    <queries>
+        <package android:name="com.mtga.app.debug" />
+        <package android:name="com.yid.app.debug" />
+        <package android:name="com.linkedout.app.debug" />
+        <package android:name="com.frontr.app.debug" />
+    </queries>
     <application>
         <receiver android:name="com.yaz.sms.DebugHelloReceiver" android:exported="true" />
         <receiver android:name="com.yaz.sms.DebugBulkReceiver" android:exported="true" />

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,8 +37,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import com.yaz.sms.core.dial.NumberActions
+import com.yaz.sms.ui.component.HoldAction
+import com.yaz.sms.ui.component.HoldMenu
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -174,42 +184,44 @@ fun GroupFace(path: String?, name: String, size: Dp) {
 }
 
 /**
- * A member of the group, with a swipe left and a long press that ask to take them out (when [onRemove]
- * is given). Swiping to dismiss is Material 3's SwipeToDismissBox
- * (https://developer.android.com/develop/ui/compose/touch-input/user-interactions/swipe-to-dismiss-box);
- * the row springs back, the question decides.
+ * A member of the group, with a swipe left that asks to take them out (when [onRemove] is given). Swiping to dismiss
+ * is Material 3's SwipeToDismissBox; the row springs back, the question decides. Held, the line opens the suite's long
+ * press menu instead of asking at once (point 30): the line lifted over the blurred page, Copy number, then Remove alone
+ * in red, as Frontr's FolderZone opens HoldMenu: a flag, the line's bounds, the line drawn again as `held`, the original
+ * hidden while the menu is open.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FolderZone
+ * not ported: editable (a member's line has its menu only when [onRemove] is given), Rename (a member's name is theirs)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
+    val context = LocalContext.current
     val haptics = rememberHaptics()
-    val body = @Composable {
-        // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
-        ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-                    .then(if (onRemove != null) Modifier.combinedClickable(onClick = {}, onLongClick = { haptics.firm(); onRemove() }, onLongClickLabel = "Remove") else Modifier)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                ContactAvatar(member.name, member.photo, 40.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(member.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (number.isNotBlank() && number != member.name) {
-                        Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (onRemove != null) Box(
-                    Modifier.size(44.dp).clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = { haptics.tick(); onRemove() }),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
-                }
-            }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    var menuOpen by remember { mutableStateOf(false) }
+    if (menuOpen && onRemove != null) {
+        val widthDp = with(LocalDensity.current) { bounds.width.toDp() }
+        HoldMenu(
+            bounds = bounds,
+            actions = listOfNotNull(
+                if (number.isNotBlank()) HoldAction(AppIcons.Copy, "Copy number") { NumberActions.copy(context, number) } else null,
+                HoldAction(AppIcons.PersonRemove, "Remove", danger = true, run = onRemove)
+            ),
+            onDismiss = { menuOpen = false }
+        ) {
+            Box(Modifier.width(widthDp)) { MemberBody(member, number, null, {}) }
         }
     }
+    // The line's bounds and its hiding while lifted on the whole of it, the swipe's red ground included (FolderZone's
+    // Box around FolderBody): hidden, nothing of it shows under the menu.
+    val zone = Modifier
+        .onGloballyPositioned { bounds = it.boundsInWindow() }
+        .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
+    val body = @Composable {
+        MemberBody(member, number, if (onRemove != null) ({ haptics.firm(); menuOpen = true }) else null, onRemove?.let { remove -> { haptics.tick(); remove() } })
+    }
     if (onRemove == null) {
-        body()
+        Box(zone) { body() }
         return
     }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
@@ -221,17 +233,59 @@ fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
     })
     SwipeToDismissBox(
         state = state,
+        modifier = zone,
         enableDismissFromStartToEnd = false,
+        // The red ground only while the line is swiped, as the official TodoListItem draws it by dismissDirection: at
+        // rest nothing lies under the line, so its glass never shows red through.
+        // https://github.com/android/snippets/blob/main/compose/snippets/src/main/java/com/example/compose/snippets/components/SwipeToDismissBox.kt#TodoListItem
+        // not ported: StartToEnd (no swipe right here), ListItem (MemberBody is the line)
         backgroundContent = {
-            Box(
-                Modifier.fillMaxSize().clip(ShapeDefaults.ExtraLarge).background(MaterialTheme.colorScheme.errorContainer).padding(end = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(AppIcons.PersonRemove, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            when (state.dismissDirection) {
+                SwipeToDismissBoxValue.EndToStart -> Box(
+                    Modifier.fillMaxSize().clip(ShapeDefaults.ExtraLarge).background(MaterialTheme.colorScheme.errorContainer).padding(end = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Icon(AppIcons.PersonRemove, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
+                else -> {}
             }
         },
         content = { body() }
     )
+}
+
+/**
+ * A member's line, drawn in the list and again, lifted, in its menu, as Frontr's FolderBody beside FolderZone: the
+ * zone with its long press ([onHold], none in the lifted copy), the face, the name and the number, the remove button
+ * when [onRemove] is given.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FolderBody
+ * not ported: count, turn and the folder's rows (a member has none), onToggle, onRename, onDelete, onFile
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)?, onRemove: (() -> Unit)?) {
+    ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .then(if (onHold != null) Modifier.combinedClickable(onClick = {}, onLongClick = onHold, onLongClickLabel = "More options") else Modifier)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            ContactAvatar(member.name, member.photo, 40.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(member.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (number.isNotBlank() && number != member.name) {
+                    Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (onRemove != null) Box(
+                Modifier.size(44.dp).clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = onRemove),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
 }
 
 /** The arrangement of the members' lines. */

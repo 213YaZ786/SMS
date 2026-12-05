@@ -129,7 +129,7 @@ class WebViewCallsDraftScreenshotTest {
                 SettingsHeaderSpacer(padding)
                 Spacer(Modifier.height(24.dp))
                 SettingsSectionTitle("Chat")
-                SettingsTileGrid(chatTiles) {}
+                SettingsTileGrid(chatTiles)
                 Spacer(Modifier.padding(bottom = 24.dp))
             }
         }

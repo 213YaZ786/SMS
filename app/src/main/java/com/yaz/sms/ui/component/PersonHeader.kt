@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,22 +87,20 @@ fun PersonHeader(
             ) { face(FACE) }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                Text(
+                // The name and the number are drawn whole, on the lines they need: a part too wide for the
+                // line (one long word, a number without spaces) shrinks last, never under ReadableMinSize,
+                // then breaks (WholeText, GroupLabelSize.kt). Never cut, never an ellipsis.
+                WholeText(
                     name,
                     style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Start,
-                    // A number as the name is cut in its middle, so both ends stay readable (MiddleEllipsis acts on one line only).
-                    maxLines = if (looksLikeNumber(name)) 1 else 2,
-                    overflow = if (looksLikeNumber(name)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis
+                    textAlign = TextAlign.Start
                 )
                 if (!number.isNullOrBlank() && number != name) {
-                    Text(
+                    WholeText(
                         number,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Start,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis
+                        textAlign = TextAlign.Start
                     )
                 }
                 extra?.invoke()
@@ -159,13 +155,13 @@ fun PersonBadge(
             Icon(icon, contentDescription = null, tint = tint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             // The label wraps between words and the capsule grows (another language, the 200 % font); a
-            // single word still too wide shrinks as the last resort: Compose's TextAutoSize.StepBased
-            // (https://developer.android.com/develop/ui/compose/text/autosize).
+            // single word still too wide shrinks as the last resort, never under ReadableMinSize: Compose's
+            // TextAutoSize.StepBased.
             val style = MaterialTheme.typography.labelLarge
             BasicText(
                 label,
                 style = style.copy(color = LocalContentColor.current),
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = style.fontSize, stepSize = 0.5.sp),
                 modifier = Modifier.weight(1f, fill = false)
             )
         }
@@ -173,7 +169,3 @@ fun PersonBadge(
 }
 
 private val FACE = 80.dp
-
-/** A name made only of what a phone number is made of. */
-private fun looksLikeNumber(name: String): Boolean =
-    name.any { it.isDigit() } && name.all { it.isDigit() || it in "+ -().#*" }

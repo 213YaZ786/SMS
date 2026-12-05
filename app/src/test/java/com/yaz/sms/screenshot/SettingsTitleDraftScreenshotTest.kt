@@ -72,13 +72,17 @@ class SettingsTitleDraftScreenshotTest {
         recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
     )
 
-    private fun capture(name: String, body: @Composable () -> Unit) {
+    // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook: the look is
+    // null and the page is stock Material 3 (Suite U19), as `<name>_plain_phone_*` (Frontr's ScreenshotBase.capture).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#capture
+    // not ported: interact, window, the picture key and the tablet (this draft draws the phone only), ReadableScroll
+    private fun capture(name: String, plain: Boolean = false, body: @Composable () -> Unit) {
         RuntimeEnvironment.setQualifiers("w411dp-h914dp-420dpi")
         listOf(false, true).forEach { night ->
             compose.activity.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
                     AppTheme(darkTheme = night, dynamicColor = false) {
-                        val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                        val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                         CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) { body() }
                         }
@@ -86,18 +90,17 @@ class SettingsTitleDraftScreenshotTest {
                 }
             }
             compose.waitForIdle()
-            compose.onRoot().captureRoboImage(
-                "src/test/screenshots/${name}_phone_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/${name}${if (plain) "_plain" else ""}_phone_${if (night) "dark" else "light"}.png"
+            compose.onRoot().captureRoboImage(path, roborazziOptions = options)
         }
     }
 
-    // The chat's state lives on its own tile now: a value under the name, as every tile that opens something.
+    // The chat's state lives on its own tile now: a value under the name, as every tile that opens something. Each
+    // tile acts, as in SettingsScreen (an action tile without onClick is the page's text, not a tile).
     private val chatTiles: List<SettingsTile> = listOf(
         SettingsActionTile(
             id = "chat", name = "Encrypted chat", title = "Encrypted chat with SMS users", icon = AppIcons.Lock,
-            value = "On, connected", summary = "On, connected"
+            value = "On, connected", summary = "On, connected", onClick = {}
         ),
         SettingsSwitchTile(
             id = "card", name = "Name and photo", title = "Share your name and photo", icon = AppIcons.Person,
@@ -109,7 +112,7 @@ class SettingsTitleDraftScreenshotTest {
         ),
         SettingsActionTile(
             id = "vanish", name = "Vanishing messages", title = "Vanishing messages", icon = AppIcons.Timer,
-            value = "4 weeks", summary = "4 weeks"
+            value = "4 weeks", summary = "4 weeks", onClick = {}
         )
     )
 
@@ -120,12 +123,21 @@ class SettingsTitleDraftScreenshotTest {
         ),
         SettingsActionTile(
             id = "undo", name = "Undo send", title = "Undo send", icon = AppIcons.Undo,
-            value = "5 s", summary = "5 s"
+            value = "5 s", summary = "5 s", onClick = {}
         )
     )
 
     @Test
-    fun title() = capture("settings_title_draft") {
+    fun title() = capture("settings_title_draft") { Page() }
+
+    // "Glass effects" off: stock Material 3 (Suite U19); the page with capture's plain, as Frontr's appearancePlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#appearancePlain
+    @Test
+    fun titlePlain() = capture("settings_title_draft", plain = true) { Page() }
+
+    // The page both pictures draw: the frame, the bare large title, the two sections of tiles.
+    @Composable
+    private fun Page() {
         FloatingFrame(
             bottom = 0.dp,
             scroll = null,
@@ -137,10 +149,10 @@ class SettingsTitleDraftScreenshotTest {
                 SettingsHeaderSpacer(padding)
                 Spacer(Modifier.height(24.dp))
                 SettingsSectionTitle("Encrypted chat")
-                SettingsTileGrid(chatTiles) {}
+                SettingsTileGrid(chatTiles)
                 Spacer(Modifier.height(24.dp))
                 SettingsSectionTitle("Messages")
-                SettingsTileGrid(messageTiles) {}
+                SettingsTileGrid(messageTiles)
                 Spacer(Modifier.padding(bottom = 24.dp))
             }
         }

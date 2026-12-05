@@ -1,8 +1,6 @@
 package com.yaz.sms.navigation
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -80,6 +78,7 @@ import com.yaz.sms.ui.component.UpdatePrompt
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.LocalGlassBackdrop
+import com.yaz.sms.ui.glass.ElevationTokens
 import com.yaz.sms.ui.glass.glassFloating
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.component.StartRevealOverlay
@@ -200,15 +199,20 @@ private fun SmsNavHost(navController: NavHostController, wide: Boolean) {
         }
     }
 
+    // The theme's expressive springs: the scale on its spatial spec, the fade on its effects spec (Suite U19), as
+    // Contacts' ContactsApp.kt and Dialer's NavHost.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: standard (the theme gives MotionScheme.expressive()), the specs' spring values (read from the theme)
+    val motion = MaterialTheme.motionScheme
     NavHost(
         navController = navController,
         startDestination = Routes.MAIN,
         // Opening scales up from slightly small, going back scales down, the
         // same motion as the other apps.
-        enterTransition = { scaleIn(initialScale = 0.94f, animationSpec = tween(NAV_MS)) + fadeIn(animationSpec = tween(NAV_MS)) },
-        exitTransition = { fadeOut(animationSpec = tween(NAV_MS)) },
-        popEnterTransition = { fadeIn(animationSpec = tween(NAV_MS)) },
-        popExitTransition = { scaleOut(targetScale = 0.94f, animationSpec = tween(NAV_MS)) + fadeOut(animationSpec = tween(NAV_MS)) },
+        enterTransition = { scaleIn(initialScale = 0.94f, animationSpec = motion.defaultSpatialSpec()) + fadeIn(animationSpec = motion.defaultEffectsSpec()) },
+        exitTransition = { fadeOut(animationSpec = motion.defaultEffectsSpec()) },
+        popEnterTransition = { fadeIn(animationSpec = motion.defaultEffectsSpec()) },
+        popExitTransition = { scaleOut(targetScale = 0.94f, animationSpec = motion.defaultSpatialSpec()) + fadeOut(animationSpec = motion.defaultEffectsSpec()) },
         modifier = Modifier.fillMaxSize()
     ) {
         composable(Routes.MAIN) {
@@ -413,7 +417,8 @@ private fun MovableComposeButton(onClick: () -> Unit, above: Dp) {
         var dragging by remember { mutableStateOf<Offset?>(null) }
         val at = dragging ?: saved ?: usual
         val current by rememberUpdatedState(at)
-        val lift by animateFloatAsState(if (dragging != null) 1.14f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "lift")
+        // The lift on the theme's fast spatial spring (MotionScheme.expressive()'s fastSpatialSpec), as Contacts' MovableAddButton.
+        val lift by animateFloatAsState(if (dragging != null) 1.14f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
         val base = Modifier
             .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
             .size(ButtonSize)
@@ -421,12 +426,13 @@ private fun MovableComposeButton(onClick: () -> Unit, above: Dp) {
                 scaleX = lift
                 scaleY = lift
             }
-            .clip(CircleShape)
         Box(
             contentAlignment = androidx.compose.ui.Alignment.Center,
             modifier = when {
-                look != null && backdrop != null -> base.glassFloating(backdrop, CircleShape, look, tint = look.accentTint, lens = 1.4f)
-                else -> base.background(MaterialTheme.colorScheme.primaryContainer)
+                // A FAB's resting elevation, as the kit's FloatingAction gives it (FabPrimaryContainerTokens'
+                // ContainerElevation, Level3); the glass draws inside the circle only, so the shadow is not clipped.
+                look != null && backdrop != null -> base.glassFloating(backdrop, CircleShape, look, tint = look.accentTint, lens = 1.4f, shadowElevation = ElevationTokens.Level3)
+                else -> base.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)
             }
                 .semantics {
                     role = Role.Button
@@ -468,6 +474,3 @@ private fun MovableComposeButton(onClick: () -> Unit, above: Dp) {
 }
 
 private val ButtonSize = 64.dp
-
-/** Long enough to be read as motion, short enough not to be waited on. */
-private const val NAV_MS = 260

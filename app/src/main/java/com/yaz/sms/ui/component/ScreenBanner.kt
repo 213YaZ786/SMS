@@ -67,7 +67,7 @@ fun ScreenBanner(
         modifier
             .fillMaxWidth()
             .heightIn(min = BannerActionSize + 16.dp)
-            .padding(horizontal = 16.dp, vertical = BannerGap),
+            .padding(horizontal = PageGutter, vertical = BannerGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the name stays centred.
@@ -87,13 +87,13 @@ fun ScreenBanner(
                 style = titleStyle.copy(color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = titleStyle.fontSize, stepSize = 0.5.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = titleStyle.fontSize, stepSize = 0.5.sp),
                 modifier = Modifier.semantics { heading() }
             )
             subtitle?.let {
                 Text(
                     it,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -118,7 +118,7 @@ fun BannerAction(
     // minimum version, and the system setting still decides.
     val view = LocalView.current
     // In glass, a small pane of its own on the banner's glass, the icon in
-    // the accent unless a tint is asked for; otherwise filled, with the edge every action carries.
+    // the accent unless a tint is asked for; otherwise Material's filled tonal circle, no border.
     // A tint left Unspecified takes the default of its context, as Material 3's Text colour (takeOrElse):
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Text.kt#Text
     val glass = LocalGlass.current
@@ -131,7 +131,6 @@ fun BannerAction(
             },
             shape = CircleShape,
             color = if (glass == null) container else Color.Transparent,
-            border = if (glass == null) boldBorder() else null,
             modifier = if (glass == null) Modifier else Modifier.glassZone(CircleShape, glass, lens = 1f)
         ) {
             Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) {

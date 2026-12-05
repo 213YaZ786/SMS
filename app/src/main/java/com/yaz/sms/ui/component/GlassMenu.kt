@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
@@ -273,14 +274,14 @@ internal data class DropdownMenuPositionProvider(
 // group's corners where it touches them and is square in the middle.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuGroup
 // not ported: DropdownMenuGroupContentPadding (2 dp above and below, the very margin the user refused), the shape morph on
-// hover (shapeByInteraction, the inactive shape, the interaction source), the tonal and shadow elevation and the border (the
-// glass pane draws its own rim and shadow)
+// hover (shapeByInteraction, the inactive shape, the interaction source), the tonal elevation and the border (no border on
+// glass, Suite U19); its shadowElevation is MenuDefaults.ShadowElevation, drawn by the pane as Surface does
 @Composable
 internal fun DropdownMenuGroup(index: Int, count: Int, content: @Composable () -> Unit) {
     val shape: Shape = segmentedShape(index, count)
-    FloatingPane(shape = shape, modifier = Modifier.fillMaxWidth()) {
+    FloatingPane(shape = shape, modifier = Modifier.fillMaxWidth(), shadowElevation = MenuDefaults.ShadowElevation) {
         // Over the dimmed screen in a window of its own there is nothing to blur: the body is the theme's high container,
-        // as in the pictures, and the pane draws the rim and the shadow.
+        // as in the pictures, under Material's menu shadow.
         Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)) {
             content()
         }
@@ -290,12 +291,17 @@ internal fun DropdownMenuGroup(index: Int, count: Int, content: @Composable () -
 // DropdownMenuItemContent's Row: the whole row is the tap target, the container colour fills the item's whole width and
 // height, flush to the group's edges, the content sits 16 dp from the side and 12 dp above and below, centred, at least 48 dp
 // high (MenuListItemContainerHeight). The shape is the group's, not the row's. [interaction] is the row's click, selection or
-// toggle, with its role and state for TalkBack.
+// toggle, with its role and state for TalkBack. [horizontalArrangement] is the source's own parameter; by default the row's
+// content is one group centred both ways, as iOS's action sheets centre their labels (Frontr point 66, the user 2026-12-02):
+// Arrangement.spacedBy with an alignment, 12 dp between the pieces. Each label is weighted with fill = false, as the source
+// weights its text: its natural width when it fits, else the room left, wrapped and centred, never cut.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuItemContent
+// https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Arrangement.kt#spacedBy
 @Composable
 internal fun DropdownMenuItemContent(
     selected: Boolean,
     interaction: Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     content: @Composable RowScope.() -> Unit
 ) {
     val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
@@ -306,7 +312,7 @@ internal fun DropdownMenuItemContent(
             .background(container)
             .then(interaction)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = horizontalArrangement,
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
@@ -315,8 +321,8 @@ internal fun DropdownMenuItemContent(
 // SelectableDropdownMenuItem: a choice among several. Selected, the container is the theme's selected container
 // (StandardMenuTokens.ItemSelectedContainerColor is tertiaryContainer; the app's accent is its primary, so primaryContainer
 // with label and icon onPrimaryContainer, as the chosen pill "Filters, 2") and the leading
-// icon is the selectedLeadingIcon, a check; the others keep that icon's width blank so the labels line up.
-// Role.RadioButton as the source. The pick ticks.
+// icon is the selectedLeadingIcon, a check; the others have none, as the source draws no selectedLeadingIcon when not
+// selected, so each row is centred on its own. Role.RadioButton as the source. The pick ticks.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#SelectableDropdownMenuItem
 // not ported: supportingText, trailingContent, the colours and shapes parameters (MenuItemShapes, SelectableMenuItemColors:
 // one standard set from the theme), enabled, interactionSource
@@ -343,18 +349,22 @@ internal fun SelectableDropdownMenuItem(selected: Boolean, onClick: () -> Unit, 
     ) {
         if (selected) {
             Icon(MenuIcons.Check, contentDescription = null, modifier = Modifier.size(24.dp), tint = content)
-        } else {
-            Spacer(Modifier.size(24.dp))
         }
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = content,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false)
+        )
         count?.let { Text(it.toString(), style = MaterialTheme.typography.labelLarge, color = badge) }
     }
 }
 
 // CheckableDropdownMenuItem (Menu.kt, next to SelectableDropdownMenuItem): an on and off setting drawn as the source does
 // (selected = checked, onClick toggles, selectedLeadingIcon = checkedLeadingIcon): no box; on, the check at the start and the
-// row in the selected container, as the chosen row of a submenu (and iOS 26's menu toggles); off, the label alone with the
-// same 24 dp slot blank so the labels line up. Role.Checkbox as the source. The toggle ticks.
+// row in the selected container, as the chosen row of a submenu (and iOS 26's menu toggles); off, the label alone, centred
+// on its own as every row. Role.Checkbox as the source. The toggle ticks.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#CheckableDropdownMenuItem
 // not ported: leadingIcon, trailingContent, supportingText, enabled, colours and shapes, interactionSource
 @Composable
@@ -374,10 +384,14 @@ internal fun CheckableDropdownMenuItem(checked: Boolean, onCheckedChange: (Boole
     ) {
         if (checked) {
             Icon(MenuIcons.Check, contentDescription = null, modifier = Modifier.size(24.dp), tint = content)
-        } else {
-            Spacer(Modifier.size(24.dp))
         }
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = content,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false)
+        )
     }
 }
 
@@ -407,13 +421,13 @@ internal fun DropdownMenuItem(
         )
     ) {
         leadingIcon?.invoke()
-        Text(text, style = style, color = color, modifier = Modifier.weight(1f))
+        Text(text, style = style, color = color, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
         trailingIcon?.invoke()
     }
 }
 
-// A row with a choice behind it: the label, its current value in onSurfaceVariant (the trailing content) and a chevron.
-// TalkBack reads the value as the row's state.
+// A row with a choice behind it: the label, its current value in onSurfaceVariant (the trailing content) and a chevron,
+// one group centred as every row, 12 dp between label and value. TalkBack reads the value as the row's state.
 @Composable
 internal fun ValueMenuItem(label: String, value: String, onClick: () -> Unit) {
     val haptics = rememberHaptics()
@@ -429,7 +443,13 @@ internal fun ValueMenuItem(label: String, value: String, onClick: () -> Unit) {
             )
             .semantics { stateDescription = value }
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false)
+        )
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(
             MenuIcons.ChevronRight,

@@ -71,13 +71,17 @@ class BubbleEdgeDraftScreenshotTest {
         recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
     )
 
-    private fun captureForDevice(deviceName: String, deviceSpec: String, screenshotName: String, body: @Composable () -> Unit) {
+    // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook: the look is
+    // null and the bubbles are stock Material 3 (Suite U19), as `<name>_plain_phone_*` (Frontr's ScreenshotBase.capture).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#capture
+    // not ported: interact, window, the picture key and the devices list (each test gives its device), ReadableScroll
+    private fun captureForDevice(deviceName: String, deviceSpec: String, screenshotName: String, plain: Boolean = false, body: @Composable () -> Unit) {
         RuntimeEnvironment.setQualifiers(deviceSpec)
         listOf(false, true).forEach { darkMode ->
             compose.activity.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
                     AppTheme(darkTheme = darkMode, dynamicColor = false) {
-                        val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                        val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                         CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) { body() }
                         }
@@ -85,10 +89,8 @@ class BubbleEdgeDraftScreenshotTest {
                 }
             }
             compose.waitForIdle()
-            compose.onRoot().captureRoboImage(
-                "src/test/screenshots/${screenshotName}_${deviceName}_${if (darkMode) "dark" else "light"}.png",
-                roborazziOptions = roborazziOptions
-            )
+            val path = "src/test/screenshots/${screenshotName}${if (plain) "_plain" else ""}_${deviceName}_${if (darkMode) "dark" else "light"}.png"
+            compose.onRoot().captureRoboImage(path, roborazziOptions = roborazziOptions)
         }
     }
 
@@ -135,4 +137,9 @@ class BubbleEdgeDraftScreenshotTest {
 
     @Test
     fun narrowFont200() = captureForDevice("phone", "w320dp-h900dp-420dpi", "bubble_edge_narrow_font200_draft") { Cases(2f) }
+
+    // "Glass effects" off: stock Material 3 (Suite U19); the bubbles with captureForDevice's plain, as Frontr's appearancePlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#appearancePlain
+    @Test
+    fun font200Plain() = captureForDevice("phone", "w411dp-h914dp-420dpi", "bubble_edge_draft", plain = true) { Cases(2f) }
 }

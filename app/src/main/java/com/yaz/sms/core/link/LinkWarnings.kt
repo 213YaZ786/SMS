@@ -35,8 +35,9 @@ object LinkWarnings {
     fun of(url: String, cleaned: ClearUrls.Cleaned? = null): List<Warning> {
         val parsed = parse(url) ?: return emptyList()
         val out = ArrayList<Warning>()
-        // PatternCatalog "http".
-        if (parsed.scheme == "http") out += Warning(Kind.HTTP, Level.CAUTION, "Not encrypted (http)")
+        // PatternCatalog "http", worded as Firefox names that state ("Your connection is not secure."):
+        // https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/fenix/app/src/main/res/values/strings.xml#protection_panel_banner_not_secure_description
+        if (parsed.scheme == "http") out += Warning(Kind.HTTP, Level.CAUTION, "Not secure")
         // RFC 3986 7.6: a name before an @ is not where the link goes.
         if (parsed.userInfo != null) out += Warning(Kind.USER_INFO, Level.DANGER, "A name before @ is not the site")
         val host = parsed.host

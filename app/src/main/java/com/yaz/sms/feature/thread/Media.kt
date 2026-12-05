@@ -264,7 +264,11 @@ internal fun PictureViewer(uri: Uri, onClose: () -> Unit, part: MmsPart? = null)
     val drag = remember { androidx.compose.animation.core.Animatable(0f) }
     val appear = remember { androidx.compose.animation.core.Animatable(0.9f) }
     var zoomed by remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f)) }
+    // The viewer's moves on the theme's springs (Suite U19): its entrance and the settle back on the default spatial
+    // spec, the throw out past the threshold on the fast one.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, motion.defaultSpatialSpec()) }
     // A tap on the picture hides Close, Save and Share and the system bars, the next brings them back
     // (the player kit's ViewerChrome: ReFra's and Glimpse's viewers, Google Photos).
     val chrome = remember { mutableStateOf(true) }
@@ -286,14 +290,14 @@ internal fun PictureViewer(uri: Uri, onClose: () -> Unit, part: MmsPart? = null)
                                 scope.launch {
                                     if (kotlin.math.abs(drag.value) > height * 0.18f) {
                                         haptics.tick()
-                                        drag.animateTo(kotlin.math.sign(drag.value) * height, androidx.compose.animation.core.tween(180))
+                                        drag.animateTo(kotlin.math.sign(drag.value) * height, motion.fastSpatialSpec())
                                         onClose()
                                     } else {
-                                        drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f))
+                                        drag.animateTo(0f, motion.defaultSpatialSpec())
                                     }
                                 }
                             },
-                            onDragCancel = { scope.launch { drag.animateTo(0f) } }
+                            onDragCancel = { scope.launch { drag.animateTo(0f, motion.defaultSpatialSpec()) } }
                         ) { change, dy ->
                             change.consume()
                             scope.launch { drag.snapTo(drag.value + dy) }

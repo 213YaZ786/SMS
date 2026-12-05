@@ -5,17 +5,18 @@
 # AGP 9.5 refuses any Gradle below 9.6.0. The wrapper names 9.8.2, and the
 # CI workflow reads its Gradle version from the wrapper, so the two cannot
 # drift apart.
-agp = "9.5.2"
+agp = "9.5.3"
 kotlin = "2.4.21"
 coreKtx = "1.19.1"
 lifecycle = "2.11.0"
 activityCompose = "1.13.0"
-materialkolor = "6.0.0"
-# Compose that compiles against API 37. Moved by Dependabot.
-composeBom = "2026.09.00"
+materialkolor = "6.1.0"
+# Compose 1.13.1 and Material 3 1.5.0 (Expressive public and stable); needs compileSdk 37.1 or
+# newer (the app's compileSdk { version = release(37) { minorApiLevel = ... } }). Moved by Dependabot.
+composeBom = "2026.12.00"
 navigation = "2.10.2"
 koin = "4.2.2"
-ktor = "3.6.1"
+ktor = "3.6.2"
 coil = "3.6.3"
 media3 = "1.11.1"
 # Glide's GIF decoder (pure Java), run only inside the isolated DecoderService.
@@ -58,6 +59,7 @@ coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp"
 androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version = "2.12.0" }
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
+media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 # HLS playlists, for the networks that serve their videos that way.
 media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 glide-gifdecoder = { group = "com.github.bumptech.glide", name = "gifdecoder", version.ref = "gifdecoder" }

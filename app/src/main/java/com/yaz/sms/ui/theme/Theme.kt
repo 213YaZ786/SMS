@@ -2,7 +2,8 @@ package com.yaz.sms.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -50,7 +51,15 @@ fun AppTheme(
     // (Blend.harmonize, see Harmonize.kt).
     val primary = colors.primary
     val effectTint = remember(primary) { { design: Color -> harmonize(design, primary) } }
-    MaterialTheme(colorScheme = colors, typography = typography) {
+    // Material 3 Expressive (Suite U19, 2026-12-03): the theme with its expressive springs, as Contacts' Theme.kt.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#MaterialExpressiveTheme
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // Shapes left null: MaterialExpressiveTheme's own Shapes(), as MaterialTheme's before.
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = typography
+    ) {
         CompositionLocalProvider(LocalEffectTint provides effectTint, content = content)
     }
 }

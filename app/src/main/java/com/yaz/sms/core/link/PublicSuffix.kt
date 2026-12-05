@@ -79,6 +79,7 @@ object PublicSuffix {
     fun attach(context: Context) {
         assets = context.applicationContext.assets
         Thread { current() }.apply { isDaemon = true }.start()
+        Shorteners.attach(context)
     }
 
     /**
@@ -100,4 +101,62 @@ object PublicSuffix {
     }
 
     private const val ASSET = "links/public_suffix_list.txt"
+}
+
+/**
+ * The known URL shorteners: the link sheet offers Expand only on their addresses (and on the subdomains of one).
+ * The list is PeterDaveHello's url-shorteners (https://github.com/PeterDaveHello/url-shorteners, CC BY-SA 4.0), shipped
+ * as assets/links/url_shorteners.txt, one domain per line, `#` for a comment line, loaded exactly as the public
+ * suffixes are: read from the assets once, on a short thread started by [attach], which PublicSuffix.attach calls.
+ * Ported from PublicSuffix (its parse, attach, install and current, here over a set of domains):
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/PublicSuffix.kt#PublicSuffix
+ * not ported: registrable (the list's rule matching, wildcards and exceptions; a shortener is a plain domain, matched
+ * with its parent domains by isShortener)
+ *
+ * Shared across the apps of this base: edit Modules/shared, then run sync.sh.
+ */
+object Shorteners {
+
+    /** The domains written in [text], one per line, lower case, `#` for a comment line. */
+    fun parse(text: String): Set<String> =
+        text.lineSequence().map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toHashSet()
+
+    /**
+     * Whether [host] is a listed domain or a subdomain of one (`t.co`, `www.t.co`: yes; `evil-t.co`,
+     * `t.co.example.com`: no). False when the list is not there.
+     */
+    fun isShortener(host: String, domains: Set<String>? = current()): Boolean {
+        if (domains == null) return false
+        val name = host.trimEnd('.').lowercase()
+        if (name.isEmpty()) return false
+        var from = 0
+        while (true) {
+            if (name.substring(from) in domains) return true
+            val dot = name.indexOf('.', from)
+            if (dot < 0) return false
+            from = dot + 1
+        }
+    }
+
+    /** Gives the list its place, as PublicSuffix.attach does. */
+    fun attach(context: Context) {
+        assets = context.applicationContext.assets
+        Thread { current() }.apply { isDaemon = true }.start()
+    }
+
+    /** Puts [domains] in place of the app's, for tests of what uses them; null empties it. */
+    internal fun install(domains: Set<String>?) {
+        loaded = domains
+    }
+
+    @Volatile private var assets: AssetManager? = null
+    @Volatile private var loaded: Set<String>? = null
+
+    private fun current(): Set<String>? = loaded ?: synchronized(this) {
+        loaded ?: assets?.let { manager ->
+            runCatching { parse(manager.open(ASSET).bufferedReader().use { it.readText() }) }.getOrNull()
+        }?.also { loaded = it }
+    }
+
+    private const val ASSET = "links/url_shorteners.txt"
 }

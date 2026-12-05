@@ -52,8 +52,8 @@ import kotlin.math.floor
 import kotlin.math.max
 
 /*
- * Material 3's check box and radio button in glass: their shapes and sizes, drawn as a glass zone with the
- * outline as its rim, washed with the accent when chosen, the check or the dot in onPrimary; and Kyant0's
+ * Material 3's check box and radio button in glass: their shapes and sizes, drawn as a glass zone with
+ * Material's own outline, washed with the accent when chosen, the check or the dot in onPrimary; and Kyant0's
  * press: the piece grows and, while pressed, is a lens over itself.
  *
  * Material 3 (Apache-2.0), Checkbox.kt and RadioButton.kt (androidx-main),
