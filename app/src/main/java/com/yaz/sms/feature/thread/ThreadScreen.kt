@@ -121,7 +121,6 @@ import com.yaz.sms.data.sms.Message
 import com.yaz.sms.data.sms.Messages
 import com.yaz.sms.feature.conversations.dayLabel
 import com.yaz.sms.navigation.LocalReadableInset
-import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.FloatingTop
@@ -172,7 +171,8 @@ fun ThreadScreen(threadId: Long?, address: String, draft: String, onBack: () -> 
                     }
                 }
             }
-            ThreadContent(threadId, address, draft, onBack, base, picture, doodles = chosen == DOODLE, bubble = bubble, onThread = { shownThread = it })
+            // onBack stays in the route's signature only: the system back leaves (Frontr's PostDetailScreen, point 36).
+            ThreadContent(threadId, address, draft, base, picture, doodles = chosen == DOODLE, bubble = bubble, onThread = { shownThread = it })
             SceneWash(look)
         }
     }
@@ -183,7 +183,6 @@ private fun ThreadContent(
     threadId: Long?,
     address: String,
     draft: String,
-    onBack: () -> Unit,
     appLook: com.yaz.sms.ui.glass.GlassLook?,
     picture: androidx.compose.ui.graphics.ImageBitmap?,
     doodles: Boolean,
@@ -958,16 +957,15 @@ private fun ThreadContent(
         // The bubbles pass whole under the round buttons to the top of the screen (the user, 2026-10-31), as iOS's Messages.
         softEdge = false,
         top = {
-            // Back, the person's face and name, and the calls one tap away on the right.
+            // No back arrow (Suite U10, requests.md point 36): the system back leaves, as Frontr's post page keeps no top
+            // capsule and its onBack only in the route's signature. The person's face at the centre of the screen (their
+            // page a tap away), the calls at the end, on the page gutter: the kit's FloatingTop keeps both action slots,
+            // the empty start one too, so the face stays centred.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Back, the person's face and name at the centre (their page a tap away), the green call.
-            // All on one line: the name's pill at the centre of the room between back and the calls.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
-            ) {
-                FloatingAction(AppIcons.ArrowBack, "Back", onBack)
-                Spacer(Modifier.weight(1f))
+            FloatingTop(
+                title = null,
+                center = {
                 // The face alone, no name: a round tap target the size of the other round actions, the person's page
                 // behind it. The face is the list's (FaceAvatar: photo, look, a group's members in one circle, the
                 // default person icon without a picture) with its lock mark (FaceMark). After AOSP Messaging's
@@ -1005,7 +1003,8 @@ private fun ThreadContent(
                         Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 2.dp)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                },
+                trailing = {
                 CallButtons(
                     calls,
                     onAddContact = if (!group && entry == null && to.count(Char::isDigit) >= 3) ({ NumberActions.addContact(context, to) }) else null,
@@ -1015,7 +1014,8 @@ private fun ThreadContent(
                     vanish = if (encrypted) vanish else null,
                     onVanish = { choosingVanish = true }
                 )
-            }
+                }
+            )
 
             androidx.compose.animation.AnimatedVisibility(visible = searching) {
                 SearchBar(query, { query = it }, matches.size, at, onOlder = { if (matches.isNotEmpty()) at = (at + 1) % matches.size }, onNewer = { if (matches.isNotEmpty()) at = (at - 1 + matches.size) % matches.size }, onClose = {

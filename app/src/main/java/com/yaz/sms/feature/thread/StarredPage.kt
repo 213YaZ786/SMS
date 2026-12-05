@@ -9,17 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +55,13 @@ import com.yaz.sms.data.sms.Message
 import com.yaz.sms.data.sms.Messages
 import com.yaz.sms.ui.component.EmptyZone
 import com.yaz.sms.ui.component.FloatingAction
+import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingTop
 import com.yaz.sms.ui.component.HoldAction
 import com.yaz.sms.ui.component.HoldMenu
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.ui.component.navigationBarBottom
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
 import java.time.Instant
@@ -106,30 +107,41 @@ internal fun StarredPage(thread: Long?, titleOf: (Message) -> String, onOpen: (M
         PageBars()
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                if (found != null && shown.isEmpty()) EmptyZone(
-                    title = "No starred messages",
-                    message = "Touch and hold a message, then choose Star.",
-                    icon = AppIcons.Star,
-                    modifier = Modifier.fillMaxSize()
-                ) else LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 100.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(shown, key = { it.uid }) { m ->
-                        StarredLine(m, titleOf(m), onOpen = {
-                            haptics.tick()
-                            onOpen(m)
-                        }, onUnstar = {
-                            haptics.done()
-                            store.toggle(m.uid, m.threadId)
-                        })
+                // The title bare and pinned, no back arrow (Suite U10, requests.md point 36): the system back closes the
+                // dialog (onDismissRequest). As Frontr's Settings: the title never moves (no scroll behaviour), the list
+                // fades under it (softEdge) and starts 16 dp under the header's measured height, so a title wrapped at
+                // 200 % never covers the first line; the lines on the page gutter.
+                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+                // not ported: SettingsListDetail, SettingsFoldedSections and the dialogs (a list of starred lines here)
+                val list = rememberLazyListState()
+                FloatingFrame(
+                    bottom = navigationBarBottom(),
+                    scroll = list,
+                    softEdge = true,
+                    top = { FloatingTop("Starred messages") }
+                ) { padding ->
+                    if (found != null && shown.isEmpty()) EmptyZone(
+                        title = "No starred messages",
+                        message = "Touch and hold a message, then choose Star.",
+                        icon = AppIcons.Star,
+                        modifier = Modifier.fillMaxSize().padding(padding)
+                    ) else LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 16.dp, bottom = padding.calculateBottomPadding() + 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(shown, key = { it.uid }) { m ->
+                            StarredLine(m, titleOf(m), onOpen = {
+                                haptics.tick()
+                                onOpen(m)
+                            }, onUnstar = {
+                                haptics.done()
+                                store.toggle(m.uid, m.threadId)
+                            })
+                        }
                     }
-                }
-                // The top floats over the list, in glass.
-                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    FloatingTop(title = "Starred messages", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onClose) })
                 }
             }
         }

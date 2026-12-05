@@ -12,19 +12,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Icon
@@ -53,9 +51,12 @@ import com.yaz.sms.core.mms.MmsPart
 import com.yaz.sms.core.sms.Codes
 import com.yaz.sms.core.sms.Finds
 import com.yaz.sms.data.sms.Message
-import com.yaz.sms.ui.component.FloatingAction
+import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingPane
+import com.yaz.sms.ui.component.FloatingTop
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.TitlePill
+import com.yaz.sms.ui.component.navigationBarBottom
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
@@ -133,9 +134,34 @@ internal fun SharedPage(
         PageBars()
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                // The title bare and pinned, no back arrow (Suite U10, requests.md point 36): the system back closes the
+                // dialog (onDismissRequest). As Frontr's Settings: the title and the kinds never move (no scroll
+                // behaviour), the list fades under them (softEdge) and starts under the header's measured height, so
+                // kinds wrapped on more lines at 200 % never cover the first line; the lines on the page gutter.
+                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+                // not ported: SettingsListDetail, SettingsFoldedSections and the dialogs (one list here)
+                val list = rememberLazyListState()
+                FloatingFrame(
+                    bottom = navigationBarBottom(),
+                    scroll = list,
+                    softEdge = true,
+                    top = {
+                        FloatingTop(title = "Shared with $name")
+                        if (kinds.size > 1) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 10.dp)
+                        ) {
+                            Chip("All", only == null) { only = null }
+                            kinds.forEach { k -> Chip("${k.label} ${items.count { kindOf(it) == k }}", only == k) { only = k } }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                ) { padding ->
                 LazyColumn(
+                    state = list,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (kinds.size > 1) 160.dp else 100.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -152,21 +178,6 @@ internal fun SharedPage(
                     }
                     items(shown.filter { it !is Item.Picture }) { item -> Line(item) }
                 }
-                // The top floats over the list, in glass.
-                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // The shared top of every screen (panes kit): its gaps keep a long name off the back button.
-                    com.yaz.sms.ui.component.FloatingTop(
-                        title = "Shared with $name",
-                        leading = { FloatingAction(AppIcons.ArrowBack, "Back", onClose) }
-                    )
-                    if (kinds.size > 1) FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 10.dp)
-                    ) {
-                        Chip("All", only == null) { only = null }
-                        kinds.forEach { k -> Chip("${k.label} ${items.count { kindOf(it) == k }}", only == k) { only = k } }
-                    }
                 }
             }
         }

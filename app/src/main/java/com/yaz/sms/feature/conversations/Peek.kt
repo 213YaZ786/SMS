@@ -64,6 +64,7 @@ import com.yaz.sms.ui.component.DropdownMenuItem
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.GroupSpacing
 import com.yaz.sms.ui.component.HoldAction
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberCrossWindowBlur
 import com.yaz.sms.ui.component.rememberHaptics
@@ -223,7 +224,10 @@ internal fun Peek(
                         alpha = minOf(rise.value.coerceIn(0f, 1f), fade.value)
                     }
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    // The page gutter at its sides (Insets.kt's PageGutter, point 36), as Frontr's post page sets its rows
+                    // on the page's gutter so one line runs down the screen.
+                    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#L307-L310
+                    .padding(horizontal = PageGutter, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

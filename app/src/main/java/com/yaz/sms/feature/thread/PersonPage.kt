@@ -44,8 +44,8 @@ import com.yaz.sms.core.dial.Sisters
 import com.yaz.sms.data.sms.Message
 import com.yaz.sms.ui.component.BlockConfirm
 import com.yaz.sms.ui.component.ContactAvatar
-import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.HeroGlow
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.PersonActionSpec
 import com.yaz.sms.ui.component.PersonActions
 import com.yaz.sms.ui.component.PersonBadge
@@ -148,22 +148,26 @@ fun PersonPage(
         PageBars()
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Box(Modifier.fillMaxSize().glassGround(com.yaz.sms.ui.glass.LocalGlass.current, MaterialTheme.colorScheme.surface)) {
-            // Back floats in the panes kit's FloatingFrame, as on Contacts' contact page (ContactScreen): the list
-            // starts under the header's measured height, so the face is never under Back, and a drag on the
-            // header scrolls the list (FloatingFrame's dragScroll, from Material 3's AppBar.kt
+            // The page in the panes kit's FloatingFrame, as on Contacts' contact page (ContactScreen): the list starts
+            // under the header's measured height and a drag on the header scrolls the list (FloatingFrame's dragScroll,
+            // from Material 3's AppBar.kt
             // https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt).
+            // No back arrow and no title (Suite U10, requests.md point 36): the system back closes the dialog
+            // (onDismissRequest), the header is the status bar alone, as Frontr's PostPage passes `top = {}`; the rows on
+            // the page gutter.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostPage
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             com.yaz.sms.ui.component.FloatingFrame(
                 bottom = 40.dp,
                 scroll = list,
-                top = { com.yaz.sms.ui.component.FloatingTop(title = null, leading = { FloatingAction(AppIcons.ArrowBack, "Back", onClose) }) }
+                top = {}
             ) { padding ->
             Box(Modifier.fillMaxSize()) {
                 HeroGlow(if (group) null else photo, height = 420.dp)
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

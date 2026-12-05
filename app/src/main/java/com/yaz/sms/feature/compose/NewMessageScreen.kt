@@ -58,6 +58,7 @@ import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.FloatingTop
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.SearchPill
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
@@ -184,9 +185,12 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
         bottom = bottom,
         scroll = list,
         top = {
+            // The title bare and pinned, no back arrow (Suite U10, requests.md point 36): the system back leaves (the
+            // NavHost's PlainBack), onBack stays in the route's signature only, as Frontr's Settings has FloatingTop(title)
+            // alone at its top; the rows on the page gutter.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
             FloatingTop(
                 title = if (group) "New group" else "New message",
-                leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) },
                 trailing = {
                     if (group && chosen.isNotEmpty()) FloatingAction(AppIcons.Send, "Write to them", { maybeGetOrCreateConversation() })
                     else FloatingAction(AppIcons.Group, if (group) "One person" else "A group", {
@@ -200,7 +204,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
             if (group && chosen.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)
                 ) {
                     chosen.forEach { n ->
                         val name = people.firstOrNull { p -> p.numbers.any { it.number == n } }?.name ?: n
@@ -220,7 +224,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                 // measures its labels (https://developer.android.com/develop/ui/compose/text/measure-text-layout);
                 // the names wrap between words, never cut.
                 androidx.compose.foundation.layout.BoxWithConstraints(
-                    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)
                 ) {
                     val modes = listOf("Group (MMS)" to false, "One SMS each" to true)
                     val style = MaterialTheme.typography.labelLarge
@@ -245,7 +249,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp), contentAlignment = Alignment.Center) {
                 SearchPill(query, { query = it }, hint = "Name or number", modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(), floating = true)
             }
         }
@@ -253,7 +257,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

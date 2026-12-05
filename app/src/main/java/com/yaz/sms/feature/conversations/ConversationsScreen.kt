@@ -182,7 +182,6 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     }
     // Everything together, SMS and chat; the archive behind its button.
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
-    androidx.activity.compose.BackHandler(enabled = filter != Filter.ALL) { filter = Filter.ALL }
     var query by rememberSaveable { mutableStateOf("") }
 
     fun nameOf(c: Conversation): String? =
@@ -525,6 +524,13 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     // opens into the field, as Material 3's search from an app bar icon, and one
     // Unread toggle; no title on the list, as Google Messages shows none.
     var searching by rememberSaveable { mutableStateOf(false) }
+    // The system back leaves the Archive, the Trash or Spam for every message, the search closed, as their back arrow
+    // did (point 36: no arrow); a selection taken is let go first, by its own BackHandler above.
+    androidx.activity.compose.BackHandler(enabled = filter != Filter.ALL && picked == null) {
+        searching = false
+        query = ""
+        filter = Filter.ALL
+    }
     val canFilter = messages.canRead() && all.isNotEmpty()
     var starredOpen by rememberSaveable { mutableStateOf(false) }
     val openRequests: com.yaz.sms.core.sms.OpenRequests = koinInject()
@@ -560,18 +566,9 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         scroll = listState,
         // A selection taken or the search open keeps the top in place.
         pinTop = picked != null || searching || query.isNotEmpty(),
-        // Top left, facing Settings: back from the archive, the Trash or Spam (the filter menu leads there).
-        leading = if (apart) ({
-            com.yaz.sms.ui.component.FloatingAction(
-                AppIcons.ArrowBack, "Back to messages",
-                {
-                    searching = false
-                    query = ""
-                    picked = null
-                    filter = Filter.ALL
-                }
-            )
-        }) else null,
+        // No back arrow in the Archive, the Trash or Spam (Suite U10, requests.md point 36): the system back (the
+        // BackHandler above) and the filter menu lead back to every message, as Frontr's pages keep no arrow.
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
         // One glass capsule (the user, 2026-11-24): the filter menu at its start, the search after it. A tap on the
         // search part opens the field in its place, as before.
         center = if (!canFilter) null else ({
@@ -772,14 +769,17 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
               // tablet in landscape takes three (the user, 2026-10-28: two left room unused).
               // https://developer.android.com/guide/topics/large-screens/large-screen-canonical-layouts
               val gap = 8.dp
-              val inner = maxWidth - 32.dp
+              // The page gutter on each side (Insets.kt's PageGutter), as Frontr's post page sets its rows on the page's
+              // gutter so one line runs down the screen.
+              // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#L307-L310
+              val inner = maxWidth - com.yaz.sms.ui.component.PageGutter * 2
               val columns = ((inner + gap) / (280.dp + gap)).toInt().coerceIn(1, 4)
               val cell = (inner - gap * (columns - 1)) / columns
               val oneColumn = Modifier.widthIn(max = LINE_WIDTH).fillMaxWidth()
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+                contentPadding = PaddingValues(start = com.yaz.sms.ui.component.PageGutter, end = com.yaz.sms.ui.component.PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
               ) {
