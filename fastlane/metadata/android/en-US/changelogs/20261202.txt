@@ -1,0 +1,3 @@
+Fixes
+Send later sits in the message field: the conversation no longer jumps at the first letter.
+The field's buttons and the text styles are easier to tap.
