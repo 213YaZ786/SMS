@@ -36,17 +36,21 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.sms.ui.component.AUTOMATED_RESULT_THRESHOLD_MILLIS
 import com.yaz.sms.ui.component.BoldButton
 
-/** What SMS needs before it can take messages, in the order it is asked. */
+/**
+ * What SMS needs before it can take messages, in the order it is asked. Each message says what the step does in one
+ * sentence, as the guide's tiles (WelcomeScreen's rememberSetupTiles, after Frontr's); the card's own buttons take the
+ * place of their "Tap to" sentence.
+ */
 internal enum class SetupStep(val title: String, val message: String, val action: String, val refuse: String) {
     ROLE(
         "Make SMS your messaging app",
-        "To send and receive your messages with it.",
+        "SMS sends and receives your messages once it is your messaging app.",
         "Choose SMS",
         "Not now"
     ),
     NOTIFICATIONS(
         "Allow notifications",
-        "To see new messages and answer them.",
+        "New messages show as notifications you can answer.",
         "Allow",
         "Don't allow"
     )
@@ -87,10 +91,10 @@ internal class Setup(
         else -> step.action
     }
 
-    /** What stays true while the step is refused, or null. */
+    /** Once Android no longer asks, one sentence saying where the button now leads; null while it asks. */
     fun warning(step: SetupStep): String? = when {
-        step == SetupStep.ROLE && roleBlocked -> "Android no longer asks. Choose SMS in its settings."
-        step == SetupStep.NOTIFICATIONS && notificationsRefused -> "New messages will arrive without a notification."
+        step == SetupStep.ROLE && roleBlocked -> "Choose SMS in Android's default apps."
+        step == SetupStep.NOTIFICATIONS && notificationsRefused -> "Allow them in Android's settings for SMS."
         else -> null
     }
 }

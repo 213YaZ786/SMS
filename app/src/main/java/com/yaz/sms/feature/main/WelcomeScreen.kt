@@ -88,6 +88,9 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
     // When Store installs the app's updates, the app asks nothing about them.
     val viaStore = remember(checks) { StoreLink.viaStore(context) }
 
+    // Each summary as Frontr's tiles say theirs: what the tile does in one sentence, then "Tap to choose." ("Tap to allow." for
+    // a permission); once Android no longer asks, the second sentence says where the tap now leads.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
     return listOfNotNull(
         SetupTile(
             id = "role", name = "Messaging app", title = "Messaging app", icon = AppIcons.Message,
@@ -97,7 +100,7 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
                 else -> "Not chosen"
             },
             summary = "SMS sends and receives your messages once it is your messaging app. " +
-                if (setup.roleBlocked) "Android no longer asks, so its default apps page opens." else "Tap to choose SMS.",
+                if (setup.roleBlocked) "Tap to open Android's default apps." else "Tap to choose.",
             done = setup.roleHeld, required = true, error = setup.roleBlocked,
             onClick = { setup.run(SetupStep.ROLE) }
         ),
@@ -108,17 +111,15 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
                 setup.notificationsRefused -> "Refused, open settings"
                 else -> "Not allowed"
             },
-            summary = "To see new messages and answer them. " +
-                if (setup.notificationsRefused) "It was refused, so Android's settings page for SMS opens." else "Tap to allow it.",
+            summary = "New messages show as notifications you can answer. " +
+                if (setup.notificationsRefused) "Tap to open SMS's notifications in Android's settings." else "Tap to allow.",
             done = setup.notificationsAllowed, required = false, error = setup.notificationsRefused,
             onClick = { setup.run(SetupStep.NOTIFICATIONS) }
         ),
         SetupTile(
             id = "chat", name = "Encrypted chat", title = "Encrypted chat", icon = AppIcons.Lock,
             state = if (settings.richChat) "On" else "Off",
-            summary = "With people who use SMS too: end-to-end encrypted, read receipts, reactions, photos in full quality, " +
-                "over the internet through a chatmail relay. Its messages arrive while SMS is open: nothing runs with the app closed. " +
-                "Tap to turn it on or off.",
+            summary = "Messages with people who use SMS too go end-to-end encrypted. Tap to choose.",
             // A choice: On or Off is the user's answer, so the tile is done either way.
             done = true, required = false,
             onClick = {
@@ -131,8 +132,7 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
         if (settings.richChat) SetupTile(
             id = "card", name = "Name and photo", title = "Share your name and photo", icon = AppIcons.Person,
             state = if (settings.shareCard) "Shared" else "Not shared",
-            summary = "Your card in Android's contacts (Me) goes with your encrypted messages; theirs arrive in the Contacts app, " +
-                "to apply or ignore. Tap to share it or not.",
+            summary = "Your name and photo go with your encrypted messages. Tap to choose.",
             // A choice: shared or not is the user's answer, so the tile is done either way.
             done = true, required = false,
             onClick = { store.update { it.copy(shareCard = !settings.shareCard) } }
@@ -140,7 +140,7 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
         if (!viaStore) SetupTile(
             id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
             state = if (canInstall) "Allowed" else "Installs not allowed",
-            summary = "SMS installs its new versions, checked on GitHub. It needs Android's leave to install. Tap to allow it.",
+            summary = "SMS installs its new versions by itself. Tap to allow.",
             done = canInstall, required = false,
             onClick = { if (!canInstall) Updates.allowInstalls(context) }
         ) else null

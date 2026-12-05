@@ -10,7 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
-import com.yaz.sms.core.security.initializeScreenshotSecurity
+import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.core.sms.Lists
 import com.yaz.sms.core.sms.OpenRequest
 import com.yaz.sms.core.sms.OpenRequests
@@ -68,23 +68,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppSurface { SmsApp() }
         }
-        // The recent apps screen keeps a picture of the app: blank if the
-        // user prefers, so the messages are not seen there.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            lifecycleScope.launch {
-                settings.settings.map { it.hideInRecents }.distinctUntilChanged().collect { hide ->
-                    setRecentsScreenshotEnabled(!hide)
-                }
-            }
-        }
-        // Block screenshots, and on Android 12 (no setRecentsScreenshotEnabled) Hide in recents, are FLAG_SECURE on the window,
-        // as Signal's initializeScreenshotSecurity from its Screen security setting.
-        // https://raw.githubusercontent.com/signalapp/Signal-Android/main/core/ui/src/main/java/org/signal/core/ui/WindowExtensions.kt#initializeScreenshotSecurity
+        // Screen security, Signal's one switch: FLAG_SECURE on the window (no screenshot, no recording, the recent apps
+        // picture blank), and from Android 13 the recent apps screen also told to keep no picture of the app.
+        // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
         lifecycleScope.launch {
-            settings.settings.map { it.blockScreenshots || (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && it.hideInRecents) }
-                .distinctUntilChanged().collect { isScreenSecurityEnabled ->
-                    window.initializeScreenshotSecurity(isScreenSecurityEnabled)
-                }
+            settings.settings.map { it.screenSecurity }.distinctUntilChanged().collect { enabled ->
+                applyScreenSecurity(this@MainActivity, enabled)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!enabled)
+            }
         }
     }
 

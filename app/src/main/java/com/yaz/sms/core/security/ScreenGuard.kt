@@ -1,5 +1,6 @@
 package com.yaz.sms.core.security
 
+import android.app.Activity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -116,18 +117,20 @@ object ScreenGuard {
 fun Modifier.isSensitiveData(): Modifier = semantics { isSensitiveData = true }
 
 /**
- * Initializes screenshot security on the window based on the Settings switch (Block screenshots; on Android 12 also
- * Hide in recents): FLAG_SECURE added or cleared. While a hold of [ScreenGuard] is active the flag stays on and the
- * switch's answer is what the hold restores on release.
- * https://raw.githubusercontent.com/signalapp/Signal-Android/main/core/ui/src/main/java/org/signal/core/ui/WindowExtensions.kt#initializeScreenshotSecurity
- * not ported: enableEdgeToEdge (the activities call androidx.activity's own)
+ * Settings' Screen security on the activity's window, as Signal's: FLAG_SECURE added or cleared, so no screenshot or
+ * screen recording shows the app and the recent apps screen keeps its picture blank. While a hold of [ScreenGuard] is
+ * active the flag stays on and [enabled] is what the hold restores on release (ScreenGuard.keepsFlag).
+ * https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
+ * not ported: PrivacySettingsEntry (Signal's host of its privacy page and its actions; SMS's Settings is its own screen)
+ * not ported: openDeviceSecuritySettings (Signal's screen lock enrolment; SMS has no screen lock)
  */
-fun Window.initializeScreenshotSecurity(isScreenSecurityEnabled: Boolean) {
-    if (ScreenGuard.keepsFlag(this, isScreenSecurityEnabled)) return
-    if (isScreenSecurityEnabled) {
-        addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+fun applyScreenSecurity(activity: Activity?, enabled: Boolean) {
+    val window = activity?.window ?: return
+    if (ScreenGuard.keepsFlag(window, enabled)) return
+    if (enabled) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     } else {
-        clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 }
 

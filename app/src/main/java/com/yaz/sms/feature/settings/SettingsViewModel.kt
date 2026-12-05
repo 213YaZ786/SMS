@@ -16,10 +16,9 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     fun setGlass(on: Boolean) = store.update { it.copy(glass = on) }
     fun setTextScale(scale: Float) = store.update { it.copy(textScale = scale) }
     fun setUpdates(mode: UpdateMode) = store.update { it.copy(updates = mode) }
-    fun setHideInRecents(on: Boolean) = store.update { it.copy(hideInRecents = on) }
-    // Signal's Screen security setting (isScreenSecurityEnabled), a switch kept in the settings store:
-    // https://raw.githubusercontent.com/signalapp/Signal-Android/main/core/ui/src/main/java/org/signal/core/ui/WindowExtensions.kt#initializeScreenshotSecurity
-    fun setBlockScreenshots(on: Boolean) = store.update { it.copy(blockScreenshots = on) }
+    // Signal's Screen security setting, one switch kept in the settings store; the windows apply it (applyScreenSecurity):
+    // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
+    fun setScreenSecurity(enabled: Boolean) = store.update { it.copy(screenSecurity = enabled) }
     // https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/advanced/AdvancedPrivacySettingsFragment.kt#AdvancedPrivacySettingsFragment
     fun setCallsInWebView(on: Boolean) = store.update { it.copy(callsInWebView = on) }
     fun setQuietSales(on: Boolean) = store.update { it.copy(quietSales = on) }

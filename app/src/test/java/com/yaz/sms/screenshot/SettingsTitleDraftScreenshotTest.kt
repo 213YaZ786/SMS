@@ -22,10 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingTop
-import com.yaz.sms.ui.component.LargeTitle
 import com.yaz.sms.ui.component.SettingsActionTile
 import com.yaz.sms.ui.component.SettingsHeaderSpacer
 import com.yaz.sms.ui.component.SettingsSectionTitle
@@ -45,19 +43,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * DRAFT for the user's yes (requests.md, Settings without the line under the title, choice A): nothing of app/src/main
- * changes. SettingsScreen.kt:389 gives LargeTitle("Settings", status = ...); here the large title stands alone, as
- * Material 3's LargeTopAppBar and Apple Messages' large title do (a title, no second line), and the chat's state
- * ("Encrypted chat, connected") moves into the Encrypted chat tile's own state line. The frame, the title block and the
- * tiles are the app's own (FloatingFrame, LargeTitle, SettingsTileGrid); only the tile data is fixed.
+ * DRAFT of requests.md point 35 (Settings' title as Frontr's): "Settings" small, centred and pinned on the top line, no back
+ * arrow, no large title, the sections fading under it; the chat's state ("Encrypted chat, connected") is the Encrypted chat
+ * tile's own state line. The frame and the tiles are the app's own (FloatingFrame, FloatingTop, SettingsTileGrid); only the
+ * tile data is fixed. Settings itself is drawn whole in SettingsScreenshotTest.
  *
  * Ports:
- * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#LargeTopAppBar
- * (the app's FloatingFrame already ports LargeTopAppBar's collapsing title, ui/component/FloatingPane.kt#LargeTitleBlock;
- * this test only calls it with a title and no status)
- * not ported: LargeTopAppBar's own container, navigationIcon, actions slots and windowInsets (FloatingTop and
- * FloatingAction draw the top row), TwoRowsTopAppBar (the app's TitleCollapse does the measuring), SingleRowTopAppBar,
- * MediumTopAppBar, CenterAlignedTopAppBar, TopAppBar, BottomAppBar (no other bar is drawn here)
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+ * not ported: Frontr's dock room (SMS's Settings has no dock)
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -135,19 +128,20 @@ class SettingsTitleDraftScreenshotTest {
     @Test
     fun titlePlain() = capture("settings_title_draft", plain = true) { Page() }
 
-    // The page both pictures draw: the frame, the bare large title, the two sections of tiles.
+    // The page both pictures draw: the frame, the title as Frontr's (point 35: "Settings" small, centred and pinned on the top
+    // line, no back arrow, no large title, the sections 16 dp under it), the two sections of tiles.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L599-L639
     @Composable
     private fun Page() {
         FloatingFrame(
             bottom = 0.dp,
             scroll = null,
-            top = { FloatingTop("Settings", leading = { FloatingAction(AppIcons.ArrowBack, "Back", {}) }) },
-            // No status line: the title alone.
-            largeTitle = LargeTitle("Settings")
+            softEdge = true,
+            top = { FloatingTop("Settings") }
         ) { padding ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 SettingsHeaderSpacer(padding)
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 SettingsSectionTitle("Encrypted chat")
                 SettingsTileGrid(chatTiles)
                 Spacer(Modifier.height(24.dp))

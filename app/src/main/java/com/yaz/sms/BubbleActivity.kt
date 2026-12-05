@@ -1,11 +1,10 @@
 package com.yaz.sms
 
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
-import com.yaz.sms.core.security.initializeScreenshotSecurity
+import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.feature.thread.ThreadScreen
 import com.yaz.sms.navigation.ReadableScroll
@@ -23,13 +22,12 @@ class BubbleActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val thread = intent.getLongExtra(MainActivity.EXTRA_THREAD, -1L).takeIf { it >= 0 }
         val address = intent.getStringExtra(MainActivity.EXTRA_ADDRESS).orEmpty()
-        // The bubble shows messages too: Block screenshots (and on Android 12 Hide in recents) as MainActivity, Signal's
-        // https://raw.githubusercontent.com/signalapp/Signal-Android/main/core/ui/src/main/java/org/signal/core/ui/WindowExtensions.kt#initializeScreenshotSecurity
+        // The bubble shows messages too: Screen security as MainActivity, Signal's
+        // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
         lifecycleScope.launch {
-            settings.settings.map { it.blockScreenshots || (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && it.hideInRecents) }
-                .distinctUntilChanged().collect { isScreenSecurityEnabled ->
-                    window.initializeScreenshotSecurity(isScreenSecurityEnabled)
-                }
+            settings.settings.map { it.screenSecurity }.distinctUntilChanged().collect { enabled ->
+                applyScreenSecurity(this@BubbleActivity, enabled)
+            }
         }
         setContent {
             AppSurface {

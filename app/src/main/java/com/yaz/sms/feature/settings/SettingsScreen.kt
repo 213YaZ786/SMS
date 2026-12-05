@@ -1,10 +1,13 @@
 package com.yaz.sms.feature.settings
 
 import com.yaz.sms.core.dial.SalesCalls
-import com.yaz.sms.ui.component.FloatingAction
+import com.yaz.sms.core.update.StoreLink
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingTop
-import com.yaz.sms.ui.component.LargeTitle
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import android.content.Context
 import android.content.Intent
 import android.telecom.TelecomManager
@@ -111,6 +114,25 @@ private val APPEARANCE = SettingsSection("appearance", "Appearance", AppIcons.Pa
 private val ABOUT = SettingsSection("about", "About", AppIcons.Info)
 private val SECTIONS = listOf(CHAT, MESSAGES, APPEARANCE, ABOUT)
 
+// Appearance's switches, as Frontr's appearanceTiles, a function of its own there because its SettingsScreen is at the limit of
+// what Robolectric's instrumentation can rewrite (SettingsScreen here is as long). Pure black is left out of the grid while Light
+// is chosen (enabled false: the kit's isVisible), then Glass effects.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#appearanceTiles
+// not ported: the "counts", "compact" and "square" tiles (Frontr's posts and avatars: SMS draws neither)
+private fun appearanceTiles(settings: com.yaz.sms.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
+    SettingsSwitchTile(
+        id = "black", name = "Pure black", title = "Pure black", icon = AppIcons.Night,
+        summary = "Black background in dark mode.",
+        checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
+        onChange = viewModel::setPureBlack
+    ),
+    SettingsSwitchTile(
+        id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
+        summary = "Buttons and panes in liquid glass.",
+        checked = settings.glass, onChange = viewModel::setGlass
+    )
+)
+
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
     val settings by viewModel.settings.collectAsState()
@@ -155,6 +177,32 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     // (Language's SettingsScreen, guideValue = setup.leftText()):
     // https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/settings/SettingsScreen.kt#SettingsScreen
     val guideValue = rememberSetupTiles().leftText()
+    // "Update by itself", the logic of the kit's UpdateSourceRow in a tile, as Frontr's "self" tile carries it: Store can be
+    // installed while the app is away, so both are read again when the app comes back (ProcessLifecycleOwner's ON_START).
+    // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/ui/component/UpdateSourceRow.kt#UpdateSourceRow
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L260-L273
+    // not ported: UpdateSourceRow (the kit's ListItem row and its GlassSwitch: a tile of the grid here); haptics.toggle (the kit's tile gives it)
+    var present by remember { mutableStateOf(StoreLink.present(context)) }
+    var own by remember { mutableStateOf(StoreLink.selfUpdates(context)) }
+    DisposableEffect(Unit) {
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                present = StoreLink.present(context)
+                own = StoreLink.selfUpdates(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    // Without Store the app always updates itself: the switch says so and is locked. The kit leaves a switch tile whose enabled
+    // is false out of the grid, so the lock is the tile on, "Store is not installed" its line, a tap changing nothing.
+    val change = { on: Boolean ->
+        if (present) {
+            StoreLink.setSelfUpdates(context, on)
+            own = on
+        }
+    }
 
     val tiles: Map<SettingsSection, List<SettingsTile>> = mapOf(
         CHAT to listOf(
@@ -236,26 +284,76 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 checked = settings.showStrangerMedia, onChange = viewModel::setShowStrangerMedia
             )
         ),
-        APPEARANCE to listOf(
-            SettingsSwitchTile(
-                id = "black", name = "Pure black", title = "Pure black", icon = AppIcons.Night,
-                summary = "Black background in dark mode.",
-                checked = settings.pureBlack, onChange = viewModel::setPureBlack
+        // Frontr's Appearance: its switches (appearanceTiles), then Theme and Text size, each opening the kit's ChoiceDialog; then
+        // SMS's own Screen security, Signal's one switch (the windows apply it: applyScreenSecurity).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L447-L459
+        APPEARANCE to appearanceTiles(settings, viewModel) + listOf(
+            SettingsActionTile(
+                id = "theme", name = "Theme", title = "Theme", icon = AppIcons.Brightness,
+                value = themeLabel(settings.themeMode), summary = themeLabel(settings.themeMode),
+                onClick = { dialog = OpenDialog.THEME }
+            ),
+            SettingsActionTile(
+                id = "textSize", name = "Text size", title = "Text size", icon = AppIcons.FormatSize,
+                value = textScaleLabel(settings.textScale),
+                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
+                onClick = { dialog = OpenDialog.TEXT_SIZE }
             ),
             SettingsSwitchTile(
-                id = "recents", name = "Hide in recents", title = "Hide in recent apps", icon = AppIcons.VisibilityOff,
-                summary = "The app's preview stays blank in recent apps.",
-                checked = settings.hideInRecents, onChange = viewModel::setHideInRecents
+                id = "screenSecurity", name = "Screen security", title = "Screen security", icon = AppIcons.VisibilityOff,
+                summary = "Blocks screenshots in recent apps and inside the app.",
+                checked = settings.screenSecurity, onChange = viewModel::setScreenSecurity
+            )
+        ),
+        // Frontr's About: Guide first, then the "self" switch, Updates, the version (no tile: its name and one line on the page,
+        // the kit's SettingsTileText), SMS's chat engine and animated emoji, and Source code.
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L426-L443
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L554-L581
+        // not ported: the "thanks" tile (Frontr thanks Reddit's communities, whose posts it reads; SMS reads no one's)
+        ABOUT to listOf(
+            // Dialer's Guide tile (YAZ/Dialer/app/src/main/java/com/yaz/dialer/feature/settings/SettingsScreen.kt).
+            SettingsActionTile(
+                id = "guide", name = "Guide", title = "Guide", icon = AppIcons.Play,
+                value = guideValue, summary = "See the welcome guide again",
+                onClick = {
+                    viewModel.replayGuide()
+                    onBack()
+                }
             ),
             SettingsSwitchTile(
-                id = "screenshots", name = "Block screenshots", title = "Block screenshots", icon = AppIcons.Block,
-                summary = "Screenshots and screen recordings show nothing of the app.",
-                checked = settings.blockScreenshots, onChange = viewModel::setBlockScreenshots
+                id = "self", name = "Update by itself", title = "Update by itself", icon = AppIcons.Update,
+                summary = when {
+                    !present -> "Store is not installed"
+                    !own -> "Store updates this app"
+                    else -> "Turn off to let Store update SMS."
+                },
+                checked = !present || own,
+                stateText = if (!present) "Store is not installed" else null,
+                onChange = change
             ),
-            SettingsSwitchTile(
-                id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
-                summary = "Buttons and panes in liquid glass.",
-                checked = settings.glass, onChange = viewModel::setGlass
+            SettingsActionTile(
+                id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
+                value = updatesLabel(settings.updates), summary = updatesLabel(settings.updates),
+                onClick = { dialog = OpenDialog.UPDATES }
+            ),
+            SettingsActionTile(
+                id = "version", name = "SMS", title = "SMS ${BuildConfig.VERSION_NAME}", icon = AppIcons.Info,
+                value = BuildConfig.VERSION_NAME, summary = "SMS, MMS and encrypted chat"
+            ),
+            SettingsActionTile(
+                id = "engine", name = "Chat engine", title = "Encrypted chat engine", icon = AppIcons.Memory,
+                value = "chatmail core", summary = "chatmail core, Mozilla Public License 2.0",
+                onClick = { uriHandler.openUri("https://github.com/chatmail/core") }
+            ),
+            SettingsActionTile(
+                id = "emoji", name = "Animated emoji", title = "Animated emoji", icon = AppIcons.Mood,
+                value = "Noto, CC BY 4.0", summary = "Noto Animated Emoji by Google, CC BY 4.0",
+                onClick = { uriHandler.openUri("https://googlefonts.github.io/noto-emoji-animation/") }
+            ),
+            SettingsActionTile(
+                id = "source", name = "Source code", title = "Source code", icon = AppIcons.Code,
+                value = "github.com/213YaZ786/SMS", summary = "github.com/213YaZ786/SMS",
+                onClick = { uriHandler.openUri("https://github.com/213YaZ786/SMS") }
             )
         )
     )
@@ -331,55 +429,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     onClick = { open(context, Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                 )
             )
-        },
-        APPEARANCE to listOf(
-            SettingsActionTile(
-                id = "theme", name = "Theme", title = "Theme", icon = AppIcons.Brightness,
-                value = themeLabel(settings.themeMode), summary = themeLabel(settings.themeMode),
-                onClick = { dialog = OpenDialog.THEME }
-            ),
-            SettingsActionTile(
-                id = "textSize", name = "Text size", title = "Text size", icon = AppIcons.FormatSize,
-                value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
-                onClick = { dialog = OpenDialog.TEXT_SIZE }
-            )
-        ),
-        ABOUT to listOf(
-            // Dialer's Guide tile (YAZ/Dialer/app/src/main/java/com/yaz/dialer/feature/settings/SettingsScreen.kt).
-            SettingsActionTile(
-                id = "guide", name = "Guide", title = "Guide", icon = AppIcons.Play,
-                value = guideValue, summary = "See the welcome guide again",
-                onClick = {
-                    viewModel.replayGuide()
-                    onBack()
-                }
-            ),
-            SettingsActionTile(
-                id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
-                value = updatesLabel(settings.updates), summary = updatesLabel(settings.updates),
-                onClick = { dialog = OpenDialog.UPDATES }
-            ),
-            SettingsActionTile(
-                id = "version", name = "SMS", title = "SMS ${BuildConfig.VERSION_NAME}", icon = AppIcons.Info,
-                value = BuildConfig.VERSION_NAME, summary = "A messaging app with no account, no tracking and no ads."
-            ),
-            SettingsActionTile(
-                id = "engine", name = "Chat engine", title = "Encrypted chat engine", icon = AppIcons.Memory,
-                value = "chatmail core", summary = "chatmail core, Mozilla Public License 2.0",
-                onClick = { uriHandler.openUri("https://github.com/chatmail/core") }
-            ),
-            SettingsActionTile(
-                id = "emoji", name = "Animated emoji", title = "Animated emoji", icon = AppIcons.Mood,
-                value = "Noto, CC BY 4.0", summary = "Noto Animated Emoji by Google, CC BY 4.0",
-                onClick = { uriHandler.openUri("https://googlefonts.github.io/noto-emoji-animation/") }
-            ),
-            SettingsActionTile(
-                id = "source", name = "Source code", title = "Source code", icon = AppIcons.Code,
-                value = "github.com/213YaZ786/SMS", summary = "github.com/213YaZ786/SMS",
-                onClick = { uriHandler.openUri("https://github.com/213YaZ786/SMS") }
-            )
-        )
+        }
     )
 
     // One section's page: its name, then its tiles: the switches first, then what opens something.
@@ -394,16 +444,22 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
         CompositionLocalProvider(LocalReadableInset provides if (wide) 0.dp else LocalReadableInset.current) {
+            // Frontr's point 50: the title never moves (no scroll behaviour), the sections fade under it (softEdge); "Settings"
+            // small and centred on the top line, no large title, no back arrow (the system's Back leaves): the sections start
+            // 16 dp under it.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L599-L639
+            // not ported: dockRoom, SideDockClearance and LocalDockPadding (Frontr's floating dock; SMS's Settings has none,
+            // the last section clears the navigation bar instead)
             FloatingFrame(
                 bottom = 0.dp,
                 scroll = if (wide) detailScroll else compactScroll,
-                top = { FloatingTop("Settings", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) },
-                // The title alone, as Material 3's LargeTopAppBar holds a title only.
-                largeTitle = LargeTitle("Settings")
+                softEdge = true,
+                top = { FloatingTop("Settings") }
             ) { padding ->
                 if (wide) {
                     SettingsListDetail(
-                        padding = padding,
+                        // SettingsListDetail adds its own 24 dp: 8 dp less in the header gives the 16.
+                        padding = PaddingValues(top = (padding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp)),
                         sections = SECTIONS,
                         section = section,
                         onSection = { sectionId = it.id },
@@ -420,7 +476,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                             .padding(horizontal = LocalReadableInset.current)
                     ) {
                         SettingsHeaderSpacer(padding)
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(16.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                             val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
                             if (list.isNotEmpty()) SettingsTileGrid(list)
@@ -595,10 +651,12 @@ private fun themeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.DARK -> "Dark"
 }
 
+// Frontr's words: "Install", one short word that never breaks inside a tile at 200 %.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#updatesLabel
 private fun updatesLabel(mode: UpdateMode): String = when (mode) {
     UpdateMode.OFF -> "Off"
     UpdateMode.NOTIFY -> "Notify me"
-    UpdateMode.INSTALL -> "Install automatically"
+    UpdateMode.INSTALL -> "Install"
 }
 
 /** Public chatmail relays to choose from; the profile lives on one, chats work across all. */

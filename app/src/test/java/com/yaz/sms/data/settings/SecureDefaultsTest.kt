@@ -21,8 +21,11 @@ class SecureDefaultsTest {
 
     private class Case(val key: String, val unsafe: String, val safe: Any?, val read: (Settings) -> Any?, val other: String, val otherValue: Any?)
 
+    // Screen security took Block screenshots' place (Version.SCREEN_SECURITY): an old file's "blockScreenshots": false is
+    // switched on by step 1, so Screen security comes out on.
     private val cases = listOf(
-        Case("blockScreenshots", "false", true, { it.blockScreenshots }, "false", false),
+        Case("blockScreenshots", "false", true, { it.screenSecurity }, "false", true),
+        Case("screenSecurity", "false", true, { it.screenSecurity }, "false", false),
         Case("autoMmsDownload", "true", false, { it.autoMmsDownload }, "true", true),
         Case("shareCard", "true", false, { it.shareCard }, "true", true),
         Case("readReceipts", "true", false, { it.readReceipts }, "true", true),
@@ -36,7 +39,7 @@ class SecureDefaultsTest {
             file.delete()
             val s = SettingsStore(context).current
             assertEquals(c.key, c.safe, c.read(s))
-            assertEquals(1, s.defaultsVersion)
+            assertEquals(SettingsStore.CURRENT_VERSION, s.defaultsVersion)
         }
     }
 
@@ -46,14 +49,14 @@ class SecureDefaultsTest {
             file.writeText("{\"${c.key}\": ${c.unsafe}}")
             val s = SettingsStore(context).current
             assertEquals(c.key, c.safe, c.read(s))
-            assertEquals(1, s.defaultsVersion)
+            assertEquals(SettingsStore.CURRENT_VERSION, s.defaultsVersion)
         }
     }
 
     @Test
-    fun `a file at version 1 keeps the user's choice`() {
+    fun `a file at the current version keeps the user's choice`() {
         for (c in cases) {
-            file.writeText("{\"${c.key}\": ${c.other}, \"defaultsVersion\": 1}")
+            file.writeText("{\"${c.key}\": ${c.other}, \"defaultsVersion\": ${SettingsStore.CURRENT_VERSION}}")
             assertEquals(c.key, c.otherValue, c.read(SettingsStore(context).current))
         }
     }
@@ -61,7 +64,7 @@ class SecureDefaultsTest {
     @Test
     fun `the step runs once`() {
         file.writeText("""{"blockScreenshots": false}""")
-        SettingsStore(context).update { it.copy(blockScreenshots = false) }
-        assertEquals(false, SettingsStore(context).current.blockScreenshots)
+        SettingsStore(context).update { it.copy(screenSecurity = false) }
+        assertEquals(false, SettingsStore(context).current.screenSecurity)
     }
 }

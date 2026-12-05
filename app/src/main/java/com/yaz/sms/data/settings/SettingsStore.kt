@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -44,15 +48,16 @@ data class Settings(
     val textScale: Float = 1f,
     /** The first launch page was closed. */
     val welcomeSeen: Boolean = false,
-    /** The app's picture in the recent apps screen stays blank: no messages to be seen there. */
-    val hideInRecents: Boolean = true,
-    /** No screenshot or screen recording shows the app (FLAG_SECURE, as Signal's Screen security): on by default since 2026-11-25. */
-    val blockScreenshots: Boolean = true,
+    /**
+     * Screen security, Signal's one switch: FLAG_SECURE on every window of the app, so no screenshot or screen recording
+     * shows it and the recent apps screen keeps its picture blank. On by default; it took the place of "Hide in recents"
+     * and "Block screenshots" (Version.SCREEN_SECURITY), on when either was.
+     * https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
+     */
+    val screenSecurity: Boolean = true,
     /** Where the user left the new message button, fractions of its room; below 0, its usual place. */
     val composeX: Float = -1f,
     val composeY: Float = -1f,
-    /** The little show of the new message button moving was seen. */
-    val composeHintSeen: Boolean = false,
     /** What a conversation swiped to the left, and to the right, does (SwipeAction names). */
     val swipeLeft: String = "ARCHIVE",
     val swipeRight: String = "DELETE",
@@ -87,14 +92,10 @@ data class Settings(
     val checkLinks: Boolean = true,
     /** Conversations without notifications, by thread id, until when (Long.MAX_VALUE: until turned back on). */
     val silenced: Map<Long, Long> = emptyMap(),
-    /** To answer cards already shown once (Lists.key), so each shows once. */
-    val answerSeen: Set<String> = emptySet(),
     /** A conversation's background, by thread id: a scene's code or a photo's colours. */
     val backgrounds: Map<Long, String> = emptyMap(),
     /** Voice messages written out under them, on the phone only. */
     val transcribeVoice: Boolean = true,
-    /** The speech model chosen; empty: the one recommended for this phone. */
-    val speechModel: String = "",
     /** The user's name, photo and look go with the encrypted chat's messages (Android's "Me" contact): off by default since 2026-11-25. */
     val shareCard: Boolean = false,
     /**
@@ -134,7 +135,9 @@ enum class ReactionFormat { AUTOMATIC, GOOGLE, IPHONE }
 
 /**
  * Small preference file, plain JSON written atomically, like the other apps.
- * Nothing here is a secret, and none of it leaves the device.
+ * Nothing here is a secret, and none of it leaves the device. A key no longer in [Settings] (speechModel,
+ * composeHintSeen, answerSeen, hideInRecents, blockScreenshots of older versions) is skipped on reading
+ * (ignoreUnknownKeys) and gone from the file once it is written again.
  */
 class SettingsStore(context: Context) {
 
@@ -147,26 +150,42 @@ class SettingsStore(context: Context) {
          * getMigrationJobForVersion, resolveMigrationJobFor, getMigrationsToRun, runMigrations (jobs,
          * a lot of them: ours is one step on a small file read at once, no service or job queue).
          */
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
 
         /**
          * One number per step, as Signal's Version.
          * https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/migrations/ApplicationMigrations.java#L46-L47
          */
-        object Version { const val SECURE_DEFAULTS = 1 }
+        object Version {
+            const val SECURE_DEFAULTS = 1
+            const val SCREEN_SECURITY = 2
+        }
 
-        /** Step 1 of getMigrationJobs (L347-L356 of the same file): the most secure value of each, once. */
-        fun getMigrationJobs(settings: Settings, lastSeenVersion: Int): Settings {
+        /**
+         * The steps of getMigrationJobs, each run once, in order, as Signal's
+         * https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/migrations/ApplicationMigrations.java#getMigrationJobs
+         * Step 1: the most secure value of each. Step 2: "Hide in recents" and "Block screenshots" become the one Screen
+         * security, on when either was on. Their keys are no longer in [Settings], so they are read from [old], the file
+         * as written (kotlinx.serialization's JsonObject, a value read with booleanOrNull); a key the file lacks had its
+         * default then, on.
+         * https://github.com/Kotlin/kotlinx.serialization/blob/master/formats/json/commonMain/src/kotlinx/serialization/json/JsonElement.kt#booleanOrNull
+         */
+        fun getMigrationJobs(settings: Settings, lastSeenVersion: Int, old: JsonObject = JsonObject(emptyMap())): Settings {
             var migrationJobs = settings
+            val hideInRecents = (old["hideInRecents"] as? JsonPrimitive)?.booleanOrNull ?: true
+            var blockScreenshots = (old["blockScreenshots"] as? JsonPrimitive)?.booleanOrNull ?: true
             if (lastSeenVersion < Version.SECURE_DEFAULTS) {
+                blockScreenshots = true
                 migrationJobs = migrationJobs.copy(
-                    blockScreenshots = true,
                     autoMmsDownload = false,
                     shareCard = false,
                     readReceipts = false,
                     showStrangerMedia = false,
                     vanishDefault = 2_419_200
                 )
+            }
+            if (lastSeenVersion < Version.SCREEN_SECURITY) {
+                migrationJobs = migrationJobs.copy(screenSecurity = hideInRecents || blockScreenshots)
             }
             return migrationJobs
         }
@@ -183,9 +202,12 @@ class SettingsStore(context: Context) {
 
     private fun load(): Settings {
         if (!file.exists()) return Settings(defaultsVersion = CURRENT_VERSION)
-        val read = runCatching { json.decodeFromString<Settings>(file.readText()) }
+        val text = runCatching { file.readText() }.getOrDefault("")
+        val read = runCatching { json.decodeFromString<Settings>(text) }
             .getOrDefault(Settings(defaultsVersion = CURRENT_VERSION))
-        val migrated = onApplicationCreate(read)
+        // The file as written, for the keys a step reads that Settings no longer has (Json.parseToJsonElement).
+        val old = runCatching { json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+        val migrated = onApplicationCreate(read, old)
         if (migrated != read) runCatching { file.writeTextAtomically(json.encodeToString(migrated)) }
         return migrated
     }
@@ -196,8 +218,8 @@ class SettingsStore(context: Context) {
      * Not ported: onApplicationCreate's JobManager, UI blocking and MigrationCompleteEvent parts, getUiBlockingMigrationStatus,
      * isUiBlockingMigrationRunning, isUpdate, isLegacyUpdate (jobs and a service: ours is one step on a small file).
      */
-    private fun onApplicationCreate(settings: Settings): Settings {
-        val migrationJobs = getMigrationJobs(settings, settings.defaultsVersion)
+    private fun onApplicationCreate(settings: Settings, old: JsonObject): Settings {
+        val migrationJobs = getMigrationJobs(settings, settings.defaultsVersion, old)
         return migrationJobs.copy(defaultsVersion = CURRENT_VERSION)
     }
 
