@@ -41,6 +41,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yaz.sms.core.dial.NumberActions
 import com.yaz.sms.core.dial.Sisters
+import com.yaz.sms.feature.compose.shownName
+import com.yaz.sms.feature.compose.shownNumber
 import com.yaz.sms.data.sms.Message
 import com.yaz.sms.ui.component.BlockConfirm
 import com.yaz.sms.ui.component.ContactAvatar
@@ -176,9 +178,12 @@ fun PersonPage(
                     // (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calldetails/res/layout/contact_container.xml, Apache-2.0).
                     item {
                         Box(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                            // The name that is the number and the number shown left to right (shownName, shownNumber, LineageOS
+                            // Dialer's ContactGridManager); Copy, Call and Block keep the bare address.
+                            // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
                             PersonHeader(
-                                name = name,
-                                number = number?.takeIf { it != name },
+                                name = if (group) name else shownName(name),
+                                number = number?.takeIf { it != name }?.let(::shownNumber),
                                 face = { size ->
                                     if (group && groupTools != null) GroupFace(groupTools.picture, name, size)
                                     else ContactAvatar(name, if (group) null else photo, size, look = if (group) null else com.yaz.sms.ui.component.rememberLook(address).value)
@@ -270,8 +275,9 @@ fun PersonPage(
                     if (group && groupTools != null) {
                         item(key = "members") {
                             Column(verticalArrangement = MemberSpacing, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 6.dp)) {
+                                // The section's name alone, no count (Suite U10, requests.md point 37), as Links and Dates below.
                                 Text(
-                                    if (groupTools.members.size == 1) "1 member" else "${groupTools.members.size} members",
+                                    "Members",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
@@ -293,7 +299,8 @@ fun PersonPage(
                         if (these.isEmpty()) return@forEach
                         item(key = "head/$kind") {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 6.dp)) {
-                                Text("${kind.label} (${these.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                                // The kind's name alone, no count (Suite U10, requests.md point 37).
+                                Text(kind.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 6.dp))
                                 if (these.size > (if (kind == Kind.PICTURES) 6 else 3)) QuietButton(onClick = {
                                     seeAll = kind
                                     showAll = true

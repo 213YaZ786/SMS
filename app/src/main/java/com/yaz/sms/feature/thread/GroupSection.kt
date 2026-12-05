@@ -284,9 +284,20 @@ private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)
         ) {
             ContactAvatar(member.name, member.photo, 40.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(member.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The name never cut before its second line (Suite U1, requests.md point 37), a word wider than the line
+                // hyphenated; a name that is the number and the number shown left to right (shownName, shownNumber, LineageOS
+                // Dialer's ContactGridManager), Copy number keeps the bare one.
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
+                // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+                Text(
+                    com.yaz.sms.feature.compose.shownName(member.name),
+                    style = MaterialTheme.typography.titleSmall.copy(hyphens = androidx.compose.ui.text.style.Hyphens.Auto),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (number.isNotBlank() && number != member.name) {
-                    Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.yaz.sms.feature.compose.shownNumber(number), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (onRemove != null) Box(

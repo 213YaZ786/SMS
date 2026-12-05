@@ -182,8 +182,11 @@ internal fun PlaceCard(place: com.yaz.sms.core.sms.Places.Place, subtitle: Strin
             Column {
                 Text(place.label ?: "Shared place", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    // A live location says how fresh it is instead of the coordinates (LiveCard).
-                    subtitle ?: "%.5f, %.5f".format(java.util.Locale.ROOT, place.lat, place.lon),
+                    // A live location says how fresh it is instead of the coordinates (LiveCard). The coordinates read left
+                    // to right in right-to-left text, wrapped as a number is (shownNumber, LineageOS Dialer's
+                    // ContactGridManager.updateDeviceNumberRow; requests.md point 37), never "2.37430 ,48.84430".
+                    // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+                    subtitle ?: com.yaz.sms.feature.compose.shownNumber("%.5f, %.5f".format(java.util.Locale.ROOT, place.lat, place.lon)),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 // The action on its own line, not after a sign (the user's rule, 2026-10-28).

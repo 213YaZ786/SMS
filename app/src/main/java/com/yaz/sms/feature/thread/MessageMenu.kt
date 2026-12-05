@@ -236,10 +236,14 @@ internal fun TileLabel(text: String, style: TextStyle, color: Color, modifier: M
     val shadow = if (halo) haloShadow() else null
     val look = style.copy(color = color, textAlign = TextAlign.Center, fontSize = size, shadow = shadow ?: style.shadow)
     val draw: @Composable (Modifier) -> Unit = { m ->
+        // Never under 14 sp (Suite U1, requests.md point 37): the shrink stops at the kit's ReadableMinSize, as the kit's
+        // BalancedFlow TileLabel does and Frontr's Typography keeps every style at 14 sp at least (a style already under
+        // it is drawn at its size: StepBased takes maxFontSize as its floor then).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Type.kt#Typography
         if (grouped) {
             BasicText(text, m, style = look)
         } else {
-            BasicText(text, m, style = look, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp))
+            BasicText(text, m, style = look, autoSize = TextAutoSize.StepBased(minFontSize = com.yaz.sms.ui.component.ReadableMinSize, maxFontSize = style.fontSize, stepSize = 0.5.sp))
         }
     }
     if (halo) HaloStack(modifier, draw) else draw(modifier)

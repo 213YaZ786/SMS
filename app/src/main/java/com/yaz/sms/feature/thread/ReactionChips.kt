@@ -20,8 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yaz.sms.core.sms.ReactionGroups
@@ -35,7 +33,7 @@ import com.yaz.sms.core.sms.ReactionGroups
  *   (sorted by count, more than 3 become the first two plus one merged pill, selected if any merged one is the
  *   user's) and buildPill (the emoji, the count only above one, the merged pill with no emoji and "+N").
  * - app/src/main/res/layout/reactions_pill.xml: 26 dp high, 7 dp inside, 1 dp margin each side, emoji 17 dp, 4 dp gap,
- *   count 12 sp sans-serif-medium.
+ *   count 12 sp sans-serif-medium (here labelSmall, 14 sp: no text under 14 sp).
  * - app/src/main/res/drawable/reaction_pill_background.xml and reaction_pill_background_selected.xml: fully round,
  *   a solid opaque fill (the user's own another opaque fill).
  * Changed for this app: no outline at all (Signal's 1 dp stroke read as a frame over our wallpapers and glass, the
@@ -97,9 +95,12 @@ private fun ReactionPill(pill: Pill, onToggle: ((String) -> Unit)?) {
         }
         if (group == null || pill.count > 1) {
             if (group != null) Spacer(Modifier.width(4.dp))
+            // Signal's count is 12 sp sans-serif-medium; no text under 14 sp here (Suite U1, requests.md point 37): the
+            // style it stands for, labelSmall (sans-serif, Medium), at 14 sp as Frontr's.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Type.kt#Typography
             Text(
                 if (group == null) "+${pill.count}" else pill.count.toString(),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.labelSmall,
                 color = if (pill.mine) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

@@ -68,6 +68,33 @@ class PersonPageScreenshotTest {
         }
     }
 
+    // The phone by day right to left in Arabic and at 200 % text, as the suite's ScreenshotBase draws its rtl and font200
+    // variants (requests.md point 37: a number reads left to right, nothing under 14 sp, the name whole).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
+    private fun edges(name: String, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            listOf(
+                Triple("rtl_phone_light", "ar-ldrtl-w411dp-h914dp-420dpi", 1f),
+                Triple("edge_font200", "w411dp-h914dp-420dpi", 2f)
+            ).forEach { (variant, qualifiers, fontScale) ->
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        AppTheme(darkTheme = false, dynamicColor = false) { body() }
+                    }
+                }
+                compose.waitForIdle()
+                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$variant.png", roborazziOptions = options)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
+        }
+    }
+
     private fun said(id: Long, body: String, box: Box = Box.RECEIVED) =
         Message(id, 1, "+33612345678", body, 1_791_000_000_000L + id * 60_000, box, read = true, delivered = true, subId = 1)
 
@@ -77,8 +104,7 @@ class PersonPageScreenshotTest {
         said(3, "On se voit demain à 14h", Box.SENT)
     )
 
-    @Test
-    fun contact() = capture("person_contact") {
+    private val contactPage: @Composable () -> Unit = {
         PersonPage(
             name = "Marie-Christine Delacroix-Beaumont", number = "0612345678", address = "+33612345678",
             photo = null, contactId = 12, group = false, encrypted = false,
@@ -86,6 +112,12 @@ class PersonPageScreenshotTest {
             calls = CallChoices(phone = {}, encrypted = null, video = null),
             onBackground = {}, onEncryption = {}, onName = {}, onClose = {}
         )
+    }
+
+    @Test
+    fun contact() {
+        capture("person_contact", contactPage)
+        edges("person_contact", contactPage)
     }
 
     // A group over the encrypted chat and one by SMS: the picture, the members, leaving, mentions
@@ -101,15 +133,19 @@ class PersonPageScreenshotTest {
     )
 
     @Test
-    fun groupChat() = capture("person_group_chat") {
-        PersonPage(
-            name = "Marie-Christine, Ahmed, Joëlle", number = null, address = "+33612345678",
-            photo = null, contactId = null, group = true, encrypted = true,
-            messages = talk, stranger = { false },
-            calls = CallChoices(phone = null, encrypted = null, video = null),
-            onBackground = {}, onEncryption = {}, onName = {},
-            groupTools = group(chat = true), onClose = {}
-        )
+    fun groupChat() {
+        val page: @Composable () -> Unit = {
+            PersonPage(
+                name = "Marie-Christine, Ahmed, Joëlle", number = null, address = "+33612345678",
+                photo = null, contactId = null, group = true, encrypted = true,
+                messages = talk, stranger = { false },
+                calls = CallChoices(phone = null, encrypted = null, video = null),
+                onBackground = {}, onEncryption = {}, onName = {},
+                groupTools = group(chat = true), onClose = {}
+            )
+        }
+        capture("person_group_chat", page)
+        edges("person_group_chat", page)
     }
 
     @Test
@@ -124,8 +160,7 @@ class PersonPageScreenshotTest {
         )
     }
 
-    @Test
-    fun stranger() = capture("person_stranger") {
+    private val strangerPage: @Composable () -> Unit = {
         PersonPage(
             name = "+33 7 99 88 77 66", number = null, address = "+33799887766",
             photo = null, contactId = null, group = false, encrypted = false,
@@ -133,5 +168,11 @@ class PersonPageScreenshotTest {
             calls = CallChoices(phone = {}, encrypted = null, video = null),
             onBackground = null, onEncryption = {}, onName = {}, onClose = {}
         )
+    }
+
+    @Test
+    fun stranger() {
+        capture("person_stranger", strangerPage)
+        edges("person_stranger", strangerPage)
     }
 }

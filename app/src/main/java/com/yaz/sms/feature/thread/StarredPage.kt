@@ -44,11 +44,13 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yaz.sms.core.mms.mediaWord
+import com.yaz.sms.feature.compose.shownName
 import com.yaz.sms.data.settings.StarStore
 import com.yaz.sms.data.settings.Stars
 import com.yaz.sms.data.sms.Message
@@ -235,7 +237,17 @@ private fun StarredBody(m: Message, name: String, onOpen: () -> Unit, onHold: ()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The name is never cut before its second line (Suite U1, requests.md point 37): two lines, a word wider
+                // than the line broken at a syllable with a hyphen, then the ellipsis; a number shown left to right (shownName).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
+                Text(
+                    shownName(name),
+                    style = MaterialTheme.typography.titleSmall.copy(hyphens = Hyphens.Auto),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(starredText(m), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -35,9 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.provider.Telephony
+import android.text.BidiFormatter
+import android.text.TextDirectionHeuristics
 import android.telephony.SmsManager
 import android.widget.Toast
 import kotlinx.coroutines.Job
@@ -207,13 +210,14 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)
                 ) {
                     chosen.forEach { n ->
-                        val name = people.firstOrNull { p -> p.numbers.any { it.number == n } }?.name ?: n
+                        val name = people.firstOrNull { p -> p.numbers.any { it.number == n } }?.name
                         FloatingPane(shape = CircleShape, accent = true, onClick = {
                             val oldCount = chosen.size
                             chosen = chosen - n
                             onContactChipsChanged(oldCount, chosen.size)
                         }) {
-                            Text(name.substringBefore(' '), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            // A first name, or the whole number shown left to right (shownNumber); the chip removes the bare one.
+                            Text(name?.substringBefore(' ') ?: shownNumber(n), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                         }
                     }
                 }
@@ -266,7 +270,8 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                 Line(null, null, null, "Someone without a number", "By a code or a link, encrypted", false) { inviting = true }
             }
             if (typed != null) {
-                item(key = "typed") { Line(null, null, null, if (group) "Add $typed" else "Send to $typed", null, false) { pick(typed) } }
+                // The number shown left to right (shownNumber), picked bare.
+                item(key = "typed") { Line(null, null, null, if (group) "Add ${shownNumber(typed)}" else "Send to ${shownNumber(typed)}", null, false) { pick(typed) } }
             }
             // A typed entry that is no number says so, as AOSP's "Invalid contact" toast does for a chip it cannot resolve
             // (onInvalidContactChipsPruned): under the field, nothing to send to. A name that finds nobody says so too.
@@ -296,7 +301,8 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
             }
             found.forEach { person ->
                 items(person.numbers, key = { "n/${person.id}/${it.number}" }) { n ->
-                    Line(person.name, person.photo, person.look, person.name, n.number, chosen.any { T9.sameDigits(T9.clean(it), T9.clean(n.number), region) }) { pick(n.number) }
+                    // Shown left to right (shownNumber, shownName), picked and compared bare.
+                    Line(person.name, person.photo, person.look, shownName(person.name), shownNumber(n.number), chosen.any { T9.sameDigits(T9.clean(it), T9.clean(n.number), region) }) { pick(n.number) }
                 }
             }
         }
@@ -306,6 +312,29 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
 /** The carrier config key of the recipient limit (SmsManager.MMS_CONFIG_RECIPIENT_LIMIT) and the limit when it gives none (MmsConfig). */
 private const val CONFIG_RECIPIENT_LIMIT = SmsManager.MMS_CONFIG_RECIPIENT_LIMIT
 private const val CONFIG_RECIPIENT_LIMIT_DEFAULT = Int.MAX_VALUE
+
+/**
+ * A phone number as text shows it, wrapped left to right as LineageOS Dialer shows the callback number:
+ * BidiFormatter.getInstance().unicodeWrap(number, TextDirectionHeuristics.LTR), so "+33612345678" never reads
+ * "33612345678+" in right-to-left text. For display only: what is copied, dialed, stored or compared stays the bare
+ * number.
+ * https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+ * not ported: updateDeviceNumberRow (taken as shownNumber: its unicodeWrap call, the text alone; the view's visibility,
+ * no number or multi window, is the caller's, which shows no line; R.string.contact_grid_callback_number, the number
+ * is shown alone)
+ */
+internal fun shownNumber(callbackNumber: String): String =
+    BidiFormatter.getInstance().unicodeWrap(callbackNumber, TextDirectionHeuristics.LTR)
+
+/**
+ * A name that is the number itself (nobody saved under it: no letter, a digit), shown as the number is, as Dialer sets
+ * the name's direction to left to right when primaryInfo.nameIsNumber(); any other name as it is.
+ * https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updatePrimaryNameAndPhoto
+ * not ported: updatePrimaryNameAndPhoto (taken as shownName: its nameIsNumber branch, left to right; createTtsSpannable,
+ * TalkBack reads the number as Compose gives it; the avatar and loadPhotoWithGlide, the face is ContactAvatar's)
+ */
+internal fun shownName(name: String): String =
+    if (name.none(Char::isLetter) && name.any(Char::isDigit)) shownNumber(name) else name
 
 @Composable
 private fun Line(name: String?, photo: String?, look: com.yaz.sms.core.dial.ContactLook.Look?, title: String, under: String?, chosen: Boolean, onClick: () -> Unit) {
@@ -329,8 +358,12 @@ private fun Line(name: String?, photo: String?, look: com.yaz.sms.core.dial.Cont
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                under?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                // A name is never cut before its second line (Suite U1, requests.md point 37): two lines, a word wider than
+                // the line broken at a syllable with a hyphen, then the ellipsis; the line under it whole, on the lines it needs.
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(hyphens = Hyphens.Auto), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                under?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }

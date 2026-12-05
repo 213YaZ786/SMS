@@ -312,8 +312,10 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
                 }
             }
         }
+        // A name that is the number shown left to right (shownName, LineageOS Dialer's nameIsNumber, requests.md point 37).
+        // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updatePrimaryNameAndPhoto
         Text(
-            face.name,
+            com.yaz.sms.feature.compose.shownName(face.name),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -726,9 +727,12 @@ fun Composer(
                 FloatingPane(shape = CircleShape, onClick = {
                     haptics.tick()
                     simIndex = (simIndex + 1) % sims.size
-                }, modifier = Modifier.size(52.dp)) {
-                    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                        Text("SIM ${simIndex + 1}", style = MaterialTheme.typography.labelSmall)
+                }, modifier = Modifier.defaultMinSize(52.dp, 52.dp)) {
+                    // A round of 52 dp that grows with its words (labelSmall at 14 sp, the 200 % font): a minimum, never a
+                    // size (requests.md point 37), as the unread badge's round in this app.
+                    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Type.kt#Typography
+                    Box(Modifier.defaultMinSize(52.dp, 52.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        Text("SIM ${simIndex + 1}", style = MaterialTheme.typography.labelSmall, softWrap = false)
                     }
                 }
             }

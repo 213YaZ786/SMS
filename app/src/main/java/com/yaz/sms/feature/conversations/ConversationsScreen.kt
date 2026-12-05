@@ -66,6 +66,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.Hyphens
+import com.yaz.sms.feature.compose.shownNumber
 import com.yaz.sms.core.dial.NumberActions
 import com.yaz.sms.core.dial.Numbers
 import com.yaz.sms.core.dial.T9
@@ -1200,9 +1203,34 @@ internal fun FilterCapsule(
             ) {
                 Icon(AppIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Search", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SearchHint(SEARCH_HINTS)
             }
         }
+    )
+}
+
+// The capsule's words, from the longest to the shortest: "Search", then none, so the icon stands alone where the word
+// does not fit whole (requests.md point 37: never "…").
+private val SEARCH_HINTS = listOf("Search", "")
+
+/**
+ * The capsule's words: [hints] from the longest to the shortest. The text shrinks first (TextAutoSize down to 14 sp),
+ * then drops to the next shorter form when it still overflows, as Frontr's capsule does; here the last form is empty,
+ * the search icon alone.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/FeedBanner.kt#SearchHint
+ */
+@Composable
+private fun SearchHint(hints: List<String>, modifier: Modifier = Modifier) {
+    var form by remember(hints) { mutableStateOf(0) }
+    val style = MaterialTheme.typography.bodyLarge
+    androidx.compose.foundation.text.BasicText(
+        hints[form],
+        modifier = modifier,
+        style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        onTextLayout = { if (it.hasVisualOverflow && form < hints.lastIndex) form++ }
     )
 }
 
@@ -1290,8 +1318,14 @@ internal fun ConversationLine(
     val context = LocalContext.current
     val haptics = rememberHaptics()
     // An empty name falls back to the formatted number, else "Unknown" (Dialer's CallLine after AOSP Dialer's
-    // CallLogEntryText.java).
-    val title = remember(name, c.address) { conversationTitle(name, Numbers.format(context, c.address)) }
+    // CallLogEntryText.java). The number is shown wrapped left to right (shownNumber, LineageOS Dialer's
+    // ContactGridManager.updateDeviceNumberRow), so it never reads "33612345678+" in right-to-left text; an empty one
+    // stays empty for "Unknown".
+    // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+    val title = remember(name, c.address) {
+        val formatted = Numbers.format(context, c.address)
+        conversationTitle(name, if (formatted.isBlank()) formatted else shownNumber(formatted))
+    }
     val unread = c.unread > 0
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -1444,12 +1478,17 @@ internal fun ConversationLine(
                             title,
                             // The name starts at the face's side whatever its script (Dialer's CallLine, Compose's
                             // TextDirection): an Arabic name in a left-to-right app would end up against the time.
+                            // A name is never cut before its second line (Suite U1, requests.md point 37): two lines, a
+                            // word wider than the line broken at a syllable with a hyphen, then the ellipsis.
+                            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                            // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
                             style = MaterialTheme.typography.titleMedium.copy(
-                                textDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
+                                textDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr,
+                                hyphens = Hyphens.Auto
                             ),
                             fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = if (name.isNullOrBlank()) 1 else 2,
                             // A number is cut in its middle, so its last digits, the ones that tell it apart, stay
                             // (Compose's TextOverflow.MiddleEllipsis, single line).
                             overflow = if (name.isNullOrBlank()) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,

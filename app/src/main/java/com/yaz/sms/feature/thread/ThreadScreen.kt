@@ -1925,8 +1925,10 @@ private fun Bubble(
     ) {
         // A group's sender is named once, over the first of their run of messages (Signal shows the name at the start of a cluster),
         // in a colour picked from their number (Signal's Colorizer.getIncomingGroupSenderColor).
+        // A sender that is their number shown left to right (shownName, LineageOS Dialer's nameIsNumber, requests.md point 37).
+        // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updatePrimaryNameAndPhoto
         sender?.takeIf { cluster.isStarting }?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = if (senderKey != null) senderTone(senderKey) else MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
+            Text(com.yaz.sms.feature.compose.shownName(it), style = MaterialTheme.typography.labelMedium, color = if (senderKey != null) senderTone(senderKey) else MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
         }
         // Announced by the network, not here yet: a tap fetches it, as AOSP
         // Messaging's download action on a waiting picture message.

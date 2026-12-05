@@ -40,9 +40,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import android.text.BidiFormatter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yaz.sms.feature.compose.shownName
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yaz.sms.core.mms.ContentType
@@ -146,14 +148,17 @@ internal fun SharedPage(
                     scroll = list,
                     softEdge = true,
                     top = {
-                        FloatingTop(title = "Shared with $name")
+                        // A name that is the number shown left to right (shownName, Dialer's nameIsNumber); the kinds by their
+                        // names alone, no count (Suite U10, requests.md point 37).
+                        // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updatePrimaryNameAndPhoto
+                        FloatingTop(title = "Shared with ${shownName(name)}")
                         if (kinds.size > 1) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 10.dp)
                         ) {
                             Chip("All", only == null) { only = null }
-                            kinds.forEach { k -> Chip("${k.label} ${items.count { kindOf(it) == k }}", only == k) { only = k } }
+                            kinds.forEach { k -> Chip(k.label, only == k) { only = k } }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -244,7 +249,14 @@ internal fun Line(item: Item) {
     // A tapped link asks first, what it may hide beside where it goes (LinkAsk).
     var asked by remember { mutableStateOf<Pair<String, LinkCheck.Verdict?>?>(null) }
     asked?.let { (url, verdict) -> LinkAsk(url, verdict) { asked = null } }
-    val day = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault()))
+    // The locale's date, wrapped for the direction of the app's words before it ("Code, ", "Parcel, ": BidiFormatter's
+    // isRtl of the word, then unicodeWrap, as LineageOS Dialer wraps the callback number), so an Arabic date and its marks
+    // stay whole after an English word instead of splitting around it ("2026/10/Code, 03", requests.md point 37); a word
+    // of the date's own direction leaves it as it is.
+    // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/text/BidiFormatter.java#unicodeWrap
+    // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+    val day = BidiFormatter.getInstance(BidiFormatter.getInstance().isRtl("Code"))
+        .unicodeWrap(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(item.date).atZone(ZoneId.systemDefault())))
     val (icon, title, under) = when (item) {
         is Item.File -> Triple(AppIcons.AttachFile, item.part.name ?: "File", day)
         is Item.Link -> Triple(if (item.doubtful != null) AppIcons.Warning else AppIcons.Forward, runCatching { java.net.URI(item.url).host }.getOrNull() ?: item.url, item.url)
