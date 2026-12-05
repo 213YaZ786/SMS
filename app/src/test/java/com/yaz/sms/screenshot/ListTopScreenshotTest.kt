@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -54,7 +55,8 @@ import org.robolectric.annotation.GraphicsMode
  * - list_top: the list at its top, the top shown;
  * - list_top_menu: the filter pill tapped, its GlassMenu open (a Popup: the window's picture);
  * - list_top_gone: a swipe up the list, TabFrame's enterAlwaysScrollBehavior having slid the top away;
- * - list_top_back: then a short swipe down, the top back over the list.
+ * - list_top_back: then a short swipe down, the top back over the list;
+ * - list_top_drag: a finger held halfway through a drag from the list's top, the cards following the top (point 43).
  * Each on a phone and a tablet by day and by night, with Glass effects off, right to left, at 200 % text and on a 360 dp
  * phone (ScreenshotBase). Replaces ListTopDraftScreenshotTest and ListTopHideDraftScreenshotTest, which laid copies of
  * TabFrame's top (FloatingFrame, FloatingTop, a TopAppBarState of their own) and of the filter menu's groups.
@@ -176,6 +178,20 @@ class ListTopScreenshotTest : ScreenshotBase() {
         compose.waitForIdle()
     }
 
+    // A finger held on the list at its top and moved up 30 dp past the touch slop (requests.md point 43): about half the top
+    // gone, the cards right under what is left of it, moved up as far. The finger stays down for the picture; the next
+    // picture's drag first lets the last one go (the same window keeps its touch state), the test's end lets the last go.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/androidDeviceTest/kotlin/androidx/compose/material3/AppBarTest.kt#topAppBar_enterAlways_scrollingAndContentMovement
+    private fun holdHalfway() {
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput {
+            if (currentPosition() != null) cancel()
+            down(center)
+            moveBy(Offset(0f, -viewConfiguration.touchSlop), delayMillis = 100L)
+            repeat(3) { moveBy(Offset(0f, -10.dp.toPx()), delayMillis = 100L) }
+        }
+        compose.waitForIdle()
+    }
+
     @Test
     fun top() = every("list_top")
 
@@ -187,4 +203,7 @@ class ListTopScreenshotTest : ScreenshotBase() {
 
     @Test
     fun back() = every("list_top_back", interact = ::comeBack)
+
+    @Test
+    fun drag() = every("list_top_drag", interact = ::holdHalfway)
 }

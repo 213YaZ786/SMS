@@ -6,6 +6,15 @@ import com.yaz.sms.core.common.takeWhole
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.lazy.LazyLayoutScrollScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.CornerRadius
@@ -717,14 +726,13 @@ private fun ThreadContent(
             }
         }
     }
-    // A message added at the bottom while reading there comes into sight, not under the field. Several
-    // added at once (Send again ×N) push the row in sight up by as many: they count in "reading there".
-    var waitingBefore by remember { mutableStateOf(0) }
-    LaunchedEffect(rows.lastOrNull()?.key, waiting.size) {
-        val added = (waiting.size - waitingBefore).coerceAtLeast(0)
-        waitingBefore = waiting.size
-        if (listState.firstVisibleItemIndex <= 2 + added) listState.animateScrollToItem(0)
+    // A message added at the bottom while reading there comes into sight, not under the field (NewestInSight). The keys
+    // of the list as its LazyColumn lays them out from the bottom: the scheduled messages, the waiting ones, the rows.
+    val timelineItems = remember(rows, waiting, scheduled, people) {
+        scheduled.filter { it.to.toSet() == people.toSet() }.map { "sched/${it.id}" } +
+            waiting.asReversed().map { "wait/${it.key}" } + rows.asReversed().map { it.key }
     }
+    NewestInSight(listState, timelineItems, newestKey = rows.lastOrNull()?.key, waitingCount = waiting.size)
     // The person's page, opened from their face: the calls, the tools, what was shared.
     // Held by OpenRequests, so a turn of the screen or a move between one pane and two keeps it open.
     val requests: com.yaz.sms.core.sms.OpenRequests = koinInject()
@@ -1077,7 +1085,8 @@ private fun ThreadContent(
                   .padding(horizontal = LocalReadableInset.current)
                   .padding(end = 16.dp, bottom = composerHeight + 8.dp)
           ) {
-              LatestButton(newCount) { scope.launch { listState.animateScrollToItem(0) } }
+              // Element X's jumpToBottom on a live timeline: scrollToBottom(force = false), see scrollToBottom below.
+              LatestButton(newCount) { listState.scrollToBottom(scope, force = false) }
           }
           Column(
               horizontalAlignment = Alignment.CenterHorizontally,
@@ -1467,6 +1476,201 @@ private fun getLastEventIdBeforeOrAt(index: Int, items: List<Row>, seen: Set<Str
         }
     }
     return null
+}
+
+/**
+ * Element X's TimelineScrollHelper.scrollToBottom, on the thread's list (reverse layout: item 0 is the newest, at the
+ * bottom). Far from the bottom, more than 10 rows, the list jumps there at once; nearer, it slides there by scroll deltas
+ * only ([animateScrollToBottom]), so the rows' animateItem never moves them a second time once it is done.
+ * [onScrollFinishAt] is Element X's read receipt at the bottom; SMS passes nothing: it marks read from the rows seen
+ * (the effect on `seen` calling sendReadReceiptIfNeeded), never from the scroll's end. [areTimelineAnimationsEnabled]
+ * is always true here, the rows always use animateItem.
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#scrollToBottom
+ *
+ * @param force If true, ensure we settle at the bottom even if the user is already seeing the most recent item.
+ */
+internal fun LazyListState.scrollToBottom(
+    coroutineScope: CoroutineScope,
+    force: Boolean,
+    areTimelineAnimationsEnabled: Boolean = true,
+    onScrollFinishAt: (Int) -> Unit = {}
+) {
+    coroutineScope.launch {
+        val firstVisibleIndex = firstVisibleItemIndex
+        val isAtBottom = firstVisibleIndex == 0 && firstVisibleItemScrollOffset == 0
+        when {
+            firstVisibleIndex > 10 -> {
+                scrollToItem(0)
+                // This scroll starts and ends in the same frame, so `isScrollInProgress` never changes for the composition: report it directly
+                onScrollFinishAt(0)
+            }
+            areTimelineAnimationsEnabled && !isAtBottom -> {
+                // The items may be animating, see [animateScrollToBottom]
+                animateScrollToBottom()
+                onScrollFinishAt(0)
+            }
+            firstVisibleIndex != 0 -> animateScrollToItem(0)
+            force && !isAtBottom -> {
+                scrollToItem(0)
+                onScrollFinishAt(0)
+            }
+            force -> onScrollFinishAt(0)
+        }
+    }
+}
+
+/**
+ * Scrolls smoothly to the bottom of the timeline (Element X's TimelineView).
+ *
+ * Unlike [LazyListState.animateScrollToItem], it only dispatches scroll deltas. `animateScrollToItem` stops the item placement animations while it
+ * scrolls, and doesn't update their positions: once it's done, the items which are still displayed animate from their position before the scroll.
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#animateScrollToBottom
+ */
+internal suspend fun LazyListState.animateScrollToBottom() {
+    // The distance is estimated while the first item isn't displayed, so a few scrolls may be needed
+    repeat(MAX_SCROLLS_TO_BOTTOM) {
+        if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
+        scroll {
+            val distance = LazyLayoutScrollScope(this@animateScrollToBottom, this).calculateDistanceTo(targetIndex = 0)
+            var scrolled = 0f
+            try {
+                animate(0f, distance.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+                    val delta = value - scrolled
+                    val consumed = scrollBy(delta)
+                    scrolled += consumed
+                    if (abs(consumed - delta) > 0.5f) {
+                        // The bottom was reached before the estimated distance
+                        throw BottomReachedException()
+                    }
+                }
+            } catch (_: BottomReachedException) {
+                // Nothing more to scroll
+            }
+        }
+    }
+}
+
+// https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#MAX_SCROLLS_TO_BOTTOM
+private const val MAX_SCROLLS_TO_BOTTOM = 3
+
+// https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#BottomReachedException
+private class BottomReachedException : Exception()
+
+/**
+ * When new items are inserted at the bottom of the timeline while its newest item is displayed, even partially, keep the scroll position by index
+ * (Element X's TimelineView).
+ *
+ * By default, the scroll position is kept by the key of the first visible item, which is the bottom one: if it's the newest item, because the timeline
+ * is scrolled even a bit, the new items are then placed below it, out of the screen. Keeping the position by index places them at the bottom instead,
+ * and they slide in like when the timeline is scrolled to the bottom. See [LazyListState.requestScrollToItem].
+ * [timelineItems] are the list's keys from the bottom (scheduled, waiting, rows); a scheduled message and a day heading
+ * are SMS's virtual items, below or between the messages as Element X's typing notification and day separators.
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#keepScrollPositionIfNewestItemIsDisplayed
+ */
+internal fun LazyListState.keepScrollPositionIfNewestItemIsDisplayed(timelineItems: List<String>, insertion: Set<String>) {
+    if (isScrollInProgress) return
+    // The index of the previously newest event, before the items were inserted below it
+    val previousNewestEventIndex = timelineItems.indexOfFirst { !it.isVirtual() && it !in insertion } - insertion.size
+    if (firstVisibleItemIndex <= previousNewestEventIndex) {
+        // The position doesn't change, so the item animations are kept
+        requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset)
+    }
+}
+
+/** Element X's `it is TimelineItem.Virtual`, in the thread's keys: a day heading or a scheduled message. */
+private fun String.isVirtual(): Boolean = startsWith("day/") || startsWith("sched/")
+
+/**
+ * The newest messages kept in sight, as Element X's TimelineView does it: the rows inserted below the newest one
+ * ([rememberTimelineItemsInsertion]) keep the list's position by index while the newest row is shown, before they are
+ * measured (its DisposableEffect), then, the scroll finished and near the bottom, [scrollToBottom] with force brings
+ * them whole into sight (TimelineScrollHelper's LaunchedEffect on canAutoScroll and newEventState).
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#L227-L240
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#L498-L503
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/TimelineView.kt#L590-L600
+ * canAutoScroll is SMS's own "reading there": the two rows at the bottom (Element X's firstVisibleItemIndex < 3) plus the
+ * messages just queued, so several added at once (Send again ×N) count in it ([waitingCount] growing by `added`).
+ * not ported: newEventState's FromMe and FromOther (SMS scrolls for its own messages only near the bottom too: a Send
+ * again from far up never jumps), isLive (SMS always shows the newest end)
+ */
+@Composable
+internal fun NewestInSight(listState: LazyListState, timelineItems: List<String>, newestKey: String?, waitingCount: Int) {
+    val coroutineScope = rememberCoroutineScope()
+    val timelineItemsInsertion = rememberTimelineItemsInsertion(timelineItems)
+    if (timelineItemsInsertion.isNotEmpty()) {
+        // Runs once per insertion, before the new items are measured
+        DisposableEffect(timelineItemsInsertion) {
+            listState.keepScrollPositionIfNewestItemIsDisplayed(timelineItems, timelineItemsInsertion)
+            onDispose {}
+        }
+    }
+    var waitingBefore by remember { mutableIntStateOf(0) }
+    LaunchedEffect(newestKey, waitingCount) {
+        val added = (waitingCount - waitingBefore).coerceAtLeast(0)
+        waitingBefore = waitingCount
+        val isScrollFinished = !listState.isScrollInProgress
+        val canAutoScroll = listState.firstVisibleItemIndex <= 2 + added
+        val shouldScrollToBottom = isScrollFinished && canAutoScroll
+        if (shouldScrollToBottom) {
+            listState.scrollToBottom(coroutineScope, force = true)
+        }
+    }
+}
+
+/**
+ * Element X's rememberTimelineItemsInsertion: the keys the last update of [timelineItems] inserted at the bottom of the
+ * list, below the previously newest message; empty for the first rows, older pages, or another conversation.
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/AnimateTimelineItem.kt#rememberTimelineItemsInsertion
+ * not ported: TimelineItemsInsertions, TimelineItemsInsertion, awaitInsertionFrameOver, onInsertionApplied (Element X's own
+ * slide of the inserted items: SMS's rows slide with animateItem, so the insertion is only its keys)
+ */
+@Composable
+internal fun rememberTimelineItemsInsertion(timelineItems: List<String>): Set<String> =
+    rememberItemsInsertion(timelineItems, ::keysInsertedAtBottom)
+
+/**
+ * Returns the keys of the items the last update of [items] inserted, as computed by [insertedKeys] from the previous and
+ * the current items (Element X's rememberItemsInsertion, its insertion being the keys alone).
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/AnimateTimelineItem.kt#rememberItemsInsertion
+ */
+@Composable
+private fun <T : Any> rememberItemsInsertion(
+    items: T,
+    insertedKeys: (previous: T?, current: T) -> Set<String>,
+): Set<String> {
+    // The items of the last applied composition: the composition can be discarded, so it's only updated once applied
+    val previousItems = remember { ItemsHolder<T>() }
+    val insertion = remember(items) {
+        insertedKeys(previousItems.items, items)
+    }
+    SideEffect {
+        previousItems.items = items
+    }
+    return insertion
+}
+
+// https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/AnimateTimelineItem.kt#ItemsHolder
+private class ItemsHolder<T : Any> {
+    var items: T? = null
+}
+
+/**
+ * Returns the keys of the items inserted below the newest event of [previous], i.e. the new messages, which slide in from the bottom
+ * (Element X's keysInsertedAtBottom, on the thread's keys from the bottom).
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/AnimateTimelineItem.kt#keysInsertedAtBottom
+ * not ported: isForwardLoadingIndicator (SMS reads a thread from its newest end only: no forward pagination)
+ */
+internal fun keysInsertedAtBottom(previous: List<String>?, current: List<String>): Set<String> {
+    if (previous == null) return emptySet()
+    val previousNewestEventIndex = previous.indexOfFirst { !it.isVirtual() }
+    if (previousNewestEventIndex == -1) return emptySet()
+    val previousNewestEventKey = previous[previousNewestEventIndex]
+    val newestEventIndex = current.indexOfFirst { it == previousNewestEventKey }
+    if (newestEventIndex <= 0) return emptySet()
+    // Items which were already below the newest event, i.e. the typing notification, are not new
+    val previousKeysBelow = previous.subList(0, previousNewestEventIndex).toHashSet()
+    return current.subList(0, newestEventIndex)
+        .filterNotTo(HashSet()) { it in previousKeysBelow }
 }
 
 /**
