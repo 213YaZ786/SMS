@@ -1649,10 +1649,10 @@ private fun rememberCallChoices(phone: String, encrypted: Boolean, canCall: Bool
 /**
  * A message in glass, as iOS's bubbles, following its tail, with no border effect (Suite U19): the glass lives
  * inside the bubble's shape; one's own is coloured glass of the accent (a GlassLook with its tint), never a flat
- * wash over it.
+ * wash over it. Internal so that the screenshot tests draw the thread's own bubble.
  */
 @Composable
-private fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val look = com.yaz.sms.ui.glass.LocalGlass.current
     if (look == null) {
         ZoneSurface(shape = shape, accent = mine, modifier = modifier, content = content)

@@ -32,6 +32,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.security.MediaCheck
+import com.yaz.sms.feature.thread.BubbleGlass
 import com.yaz.sms.feature.thread.Cluster
 import com.yaz.sms.feature.thread.Clusters
 import com.yaz.sms.feature.thread.Delivery
@@ -58,7 +59,8 @@ import org.robolectric.annotation.GraphicsMode
  * reactions bar over it (the six most used, the user's own tinted, "+" to Android's emoji picker), the actions under
  * it as GlassMenu's groups, every row's icon and label one centred group, Delete alone in a last group, in red. The
  * block is centred both ways in the room the system bars leave. Drawn by the real parts: the thread's bubble
- * (MessageBody and MessageFooter in its ZoneSurface, as ThreadScreen draws the held copy) and MessageMenu itself, with
+ * (MessageBody and MessageFooter in BubbleGlass in the thread, in a ZoneSurface at Level2 for the held copy, as ThreadScreen
+ * draws them) and MessageMenu itself, with
  * ThreadScreen's reactions, chosen, actions and onMoreReactions (it hands them to the panes kit's HoldMenu). The menu
  * is a Dialog, so the picture is the window's (captureScreenRoboImage).
  * Pictures: message_menu_align_draft (a sent message), message_menu_align_received_draft (a received one),
@@ -137,9 +139,13 @@ class MessageMenuAlignDraftScreenshotTest {
         Line("Merci", true, Delivery.Sent)
     )
 
+    // ThreadScreen's two bubbles: the thread's BubbleGlass, and the copy [lifted] over the blurred screen, a ZoneSurface at
+    // Material's menu elevation (Level2).
+    // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/ThreadScreen.kt#BubbleGlass
     @Composable
-    private fun BubbleOf(line: Line, modifier: Modifier = Modifier) {
-        ZoneSurface(shape = Clusters.corners(Cluster.SINGLE, line.mine), accent = line.mine, modifier = modifier) {
+    private fun BubbleOf(line: Line, modifier: Modifier = Modifier, lifted: Boolean = false) {
+        val shape = Clusters.corners(Cluster.SINGLE, line.mine)
+        val body: @Composable () -> Unit = {
             MessageBody(
                 words = AnnotatedString(line.words), plain = line.words, blurred = false, poll = null,
                 visual = emptyList(), kinds = emptyList<MediaCheck.Kind?>(), held = true,
@@ -147,6 +153,8 @@ class MessageMenuAlignDraftScreenshotTest {
                 onMore = null, interactive = false, mine = line.mine
             )
         }
+        if (lifted) ZoneSurface(shape = shape, accent = line.mine, shadowElevation = com.yaz.sms.ui.glass.ElevationTokens.Level2, modifier = modifier, content = body)
+        else BubbleGlass(shape = shape, mine = line.mine, modifier = modifier, content = body)
     }
 
     // ThreadScreen's list for an SMS: Send again only on the user's own sent message; Delete the one in red.
@@ -201,7 +209,7 @@ class MessageMenuAlignDraftScreenshotTest {
                 onReact = {},
                 onDismiss = {},
                 onMoreReactions = {}
-            ) { BubbleOf(line) }
+            ) { BubbleOf(line, lifted = true) }
         }
     }
 

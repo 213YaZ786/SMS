@@ -27,7 +27,6 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.core.mms.MmsPart
 import com.yaz.sms.core.security.MediaCheck
-import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.theme.AppTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.junit.Rule
@@ -102,7 +101,7 @@ class BubbleScreenshotTest {
             Modifier.fillMaxWidth(share).padding(top = cluster.top, bottom = cluster.bottom),
             contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            ZoneSurface(shape = Clusters.corners(cluster, mine), accent = mine) {
+            BubbleGlass(shape = Clusters.corners(cluster, mine), mine = mine, modifier = Modifier) {
                 MessageBody(
                     words = AnnotatedString(words), plain = words, blurred = false, poll = null,
                     visual = visual, kinds = visual.map { MediaCheck.Kind.IMAGE }, held = true,

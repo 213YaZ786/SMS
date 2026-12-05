@@ -33,7 +33,7 @@ import com.yaz.sms.feature.thread.Delivery
 import com.yaz.sms.feature.thread.EffectSheet
 import com.yaz.sms.feature.thread.MessageBody
 import com.yaz.sms.feature.thread.MessageFooter
-import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.feature.thread.BubbleGlass
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.glass.rememberGlassLook
@@ -142,7 +142,7 @@ class EffectPickerDraftScreenshotTest {
 
     @Composable
     private fun Bubble(words: String, mine: Boolean, delivery: Delivery?) {
-        ZoneSurface(shape = Clusters.corners(Cluster.SINGLE, mine), accent = mine) {
+        BubbleGlass(shape = Clusters.corners(Cluster.SINGLE, mine), mine = mine, modifier = Modifier) {
             MessageBody(
                 words = AnnotatedString(words), plain = words, blurred = false, poll = null,
                 visual = emptyList(), kinds = emptyList<MediaCheck.Kind?>(), held = true,

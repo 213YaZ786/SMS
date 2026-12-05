@@ -30,7 +30,7 @@ import com.yaz.sms.feature.thread.Clusters
 import com.yaz.sms.feature.thread.Delivery
 import com.yaz.sms.feature.thread.MessageBody
 import com.yaz.sms.feature.thread.MessageFooter
-import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.feature.thread.BubbleGlass
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.glass.rememberGlassLook
@@ -101,7 +101,7 @@ class BubbleEdgeDraftScreenshotTest {
             Modifier.fillMaxWidth(share).padding(top = cluster.top, bottom = cluster.bottom),
             contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            ZoneSurface(shape = Clusters.corners(cluster, mine), accent = mine) {
+            BubbleGlass(shape = Clusters.corners(cluster, mine), mine = mine, modifier = Modifier) {
                 MessageBody(
                     words = AnnotatedString(words), plain = words, blurred = false, poll = null,
                     visual = emptyList(), kinds = emptyList<MediaCheck.Kind?>(), held = true,
