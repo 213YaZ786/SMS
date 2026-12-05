@@ -49,9 +49,9 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Requests.md point 25 (the call green a full Material colour) on the wallpapers of two phones: the conversation's menu as
  * the thread's header holds it, CallButtons opened by a tap on its button, over the scheme Android's Material You makes of
- * a teal and of an orange wallpaper (SchemeTonalSpot, the system's default style), by day and by night. Call is the
- * thread's GlassCallButton in rememberCustomColor(CallGreen), the custom colour group harmonized with that primary; the
- * others are the panes kit's FloatingAction. The menu is a Popup, a window of its own, so the picture is the window's
+ * a teal and of an orange wallpaper (SchemeTonalSpot, the system's default style), by day and by night. The menu is the
+ * panes kit's GlassMenu, each row its icon then its words; Call's icon in rememberCustomColor(CallGreen), the custom colour
+ * group harmonized with that primary. The menu is a Popup, a window of its own, so the picture is the window's
  * (captureScreenRoboImage). AppTheme takes its scheme from the system's wallpaper colours, which Robolectric does not
  * have, so the theme is AppTheme's MaterialExpressiveTheme with the seed's scheme and the app's typography.
  * Pictures: call_colour_{teal,orange}_phone_{light,dark}. Replaces ColourDraftScreenshotTest and

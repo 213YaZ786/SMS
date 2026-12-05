@@ -1,15 +1,16 @@
 package com.yaz.sms.navigation
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.draggable2D
+import androidx.compose.foundation.gestures.rememberDraggable2DState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,11 +20,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,16 +46,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -87,8 +90,12 @@ import com.yaz.sms.ui.component.startRevealHole
 import com.yaz.sms.ui.glass.glassSource
 import com.yaz.sms.ui.glass.rememberGlassBackdrop
 import com.yaz.sms.ui.icon.AppIcons
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -326,7 +333,10 @@ private fun Main(wide: Boolean, open: OpenThread?, onClose: () -> Unit, onOpenSe
         // list keeps its place in the tree narrow or wide, so a turn of the screen keeps its search and scroll.
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(if (wide) 0.42f else 1f).fillMaxHeight()) {
-                CompositionLocalProvider(LocalDockPadding provides navigationBar + 72.dp) {
+                // The navigation bar alone: SMS draws no dock, and Frontr gives a dock's height and gap only where a dock
+                // is drawn. The list leaves the compose button's room itself (ComposeButtonRoom).
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/FloatingDock.kt#LocalDockPadding
+                CompositionLocalProvider(LocalDockPadding provides navigationBar) {
                     Box(Modifier.fillMaxSize().then(if (look != null) Modifier.glassSource(backdrop, look) else Modifier)) {
                         ReadableScroll {
                             ConversationsScreen(
@@ -338,7 +348,30 @@ private fun Main(wide: Boolean, open: OpenThread?, onClose: () -> Unit, onOpenSe
                     }
                 }
                 CompositionLocalProvider(LocalGlassBackdrop provides backdrop.takeIf { look != null }) {
-                    MovableComposeButton(onClick = onNew, above = 16.dp)
+                    // SMS's saved place, composeX and composeY (a share of the movement bounds across and down), read into
+                    // a snap fraction once and written back from each fraction the button keeps: through a square of
+                    // PlaceUnits the ported getSnapFraction and applySnapFraction turn the one into the other, as Frontr's
+                    // page hands MovableAction its saved snapFraction and keeps what onSnapFraction gives back.
+                    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#getSnapFraction
+                    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#applySnapFraction
+                    var composeFraction by remember {
+                        val saved = store.current
+                        mutableStateOf(
+                            if (saved.composeX < 0f) null
+                            else getSnapFraction(IntRect(IntOffset((saved.composeX * PlaceUnits).roundToInt(), (saved.composeY * PlaceUnits).roundToInt()), IntSize.Zero), IntRect(0, 0, PlaceUnits, PlaceUnits))
+                        )
+                    }
+                    MovableAction(
+                        icon = AppIcons.NewChat,
+                        label = "New message",
+                        snapFraction = composeFraction,
+                        onSnapFraction = { fraction ->
+                            composeFraction = fraction
+                            val at = applySnapFraction(IntRect(IntOffset.Zero, IntSize.Zero), IntRect(0, 0, PlaceUnits, PlaceUnits), fraction)
+                            store.update { it.copy(composeX = at.left / PlaceUnits.toFloat(), composeY = at.top / PlaceUnits.toFloat()) }
+                        },
+                        onClick = onNew
+                    )
                 }
             }
             if (wide) Box(Modifier.weight(0.58f).fillMaxHeight()) {
@@ -392,85 +425,224 @@ private fun Main(wide: Boolean, open: OpenThread?, onClose: () -> Unit, onOpenSe
 }
 
 /**
- * The way to a new message: a round pane of glass washed with the accent.
- * A tap opens it; held, it lifts and follows the finger anywhere, and
- * stays where it is let go, kept for next time. Until moved it sits at
- * the thumb's side, [above] the bottom edge.
+ * The way to a new message, Frontr's MovableAction: the finger moves it anywhere inside the page's safe area (the bars
+ * apart, 16 dp from every edge of the window, whatever its width). Lifted while held (a little larger), on release it
+ * glides on the theme's spring to the nearer side, start or end, at the height it was left. Its place is kept as a snap
+ * fraction of the movement bounds, so it fits another window size or a turned phone; null is [startFraction], the bottom
+ * end corner. A tap calls [onClick]; TalkBack reads [label] and offers [moveLabel] to send it to the other side.
+ * SMS draws it as before: its round pane of glass washed with the accent, 64 dp, its own icon, a firm tick on the tap
+ * and on the lift, a light one on landing.
+ *
+ * Its state and drag follow the DraggableSample (offsetPosition updated by the drag's delta, read in the offset
+ * lambda), on both axes at once by draggable2D. The offset is placed from the start of the layout direction, so right to
+ * left the finger's move across is turned around before it is added.
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#MovableAction
+ * not ported: ExtendedAction and extended (SMS's button is the round one), onHeight (the list leaves the button's known
+ * room, ComposeButtonRoom), FloatingAction (the kit's 48 dp action: SMS's own 64 dp accent pane is drawn in its place)
  */
 @Composable
-private fun MovableComposeButton(onClick: () -> Unit, above: Dp) {
-    val haptics = rememberHaptics()
-    val store: SettingsStore = koinInject()
-    val settings by store.settings.collectAsState()
-    val look = LocalGlass.current
-    val backdrop = LocalGlassBackdrop.current
+internal fun MovableAction(
+    icon: ImageVector,
+    label: String,
+    snapFraction: Float?,
+    onSnapFraction: (Float) -> Unit,
+    onClick: () -> Unit,
+    moveLabel: String = "Move to the other side",
+    /** Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. */
+    startFraction: Float = BOTTOM_RIGHT
+) {
     val density = LocalDensity.current
-    val longPress = LocalViewConfiguration.current.longPressTimeoutMillis
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val direction = LocalLayoutDirection.current
+    var container by remember { mutableStateOf(IntSize.Zero) }
+    // The live place of the button's top start corner: the DraggableSample's offsetPosition, here on both axes.
+    val offsetPosition = remember { mutableStateOf(Offset.Zero) }
+    var lifted by remember { mutableStateOf(false) }
+    var gliding by remember { mutableStateOf<Job?>(null) }
+    val size = with(density) { ComposeButtonSize.roundToPx() }.let { IntSize(it, it) }
+    val margin = with(density) { ComposeButtonMargin.roundToPx() }
+    val top = WindowInsets.statusBars.getTop(density)
+    val bottom = WindowInsets.navigationBars.getBottom(density)
+    // The positions the top start of the button may take: 16 dp from every edge, the bars apart.
+    val movementBounds = IntRect(
+        left = margin,
+        top = top + margin,
+        right = max(margin, container.width - margin - size.width),
+        bottom = max(top + margin, container.height - bottom - margin - size.height)
+    )
+    val minPx = Offset(movementBounds.left.toFloat(), movementBounds.top.toFloat())
+    val maxPx = Offset(movementBounds.right.toFloat(), movementBounds.bottom.toFloat())
 
-    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
-        val side = with(density) { ButtonSize.toPx() }
-        val roomX = (constraints.maxWidth - side).coerceAtLeast(0f)
-        val roomY = (constraints.maxHeight - side).coerceAtLeast(0f)
-        val usual = with(density) { Offset(roomX - 8.dp.toPx(), roomY - above.toPx()) }
-        // A place saved before the pill at the bottom came stays above it.
-        val saved = (if (settings.composeX >= 0f) Offset(settings.composeX * roomX, settings.composeY * roomY) else null)?.let { Offset(it.x, minOf(it.y, usual.y)) }
-        var dragging by remember { mutableStateOf<Offset?>(null) }
-        val at = dragging ?: saved ?: usual
-        val current by rememberUpdatedState(at)
-        // The lift on the theme's fast spatial spring (MotionScheme.expressive()'s fastSpatialSpec), as Contacts' MovableAddButton.
-        val lift by animateFloatAsState(if (dragging != null) 1.14f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
-        val base = Modifier
-            .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
-            .size(ButtonSize)
-            .graphicsLayer {
-                scaleX = lift
-                scaleY = lift
-            }
-        Box(
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-            modifier = when {
-                // A FAB's resting elevation, as the kit's FloatingAction gives it (FabPrimaryContainerTokens'
-                // ContainerElevation, Level3); the glass draws inside the circle only, so the shadow is not clipped.
-                look != null && backdrop != null -> base.glassFloating(backdrop, CircleShape, look, tint = look.accentTint, lens = 1.4f, shadowElevation = ElevationTokens.Level3)
-                else -> base.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)
-            }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "New message"
+    // At rest the place follows the saved fraction and the window; never while a finger or a glide holds it.
+    LaunchedEffect(container, movementBounds, snapFraction, size) {
+        if (container == IntSize.Zero || lifted) return@LaunchedEffect
+        val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: startFraction)
+        offsetPosition.value = Offset(at.left.toFloat(), at.top.toFloat())
+    }
+
+    fun held() = IntRect(IntOffset(offsetPosition.value.x.roundToInt(), offsetPosition.value.y.roundToInt()), size)
+
+    // The glide and the lift read the theme's expressive spatial springs.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (the theme chooses the scheme, this reads the one it holds)
+    val motionScheme = MaterialTheme.motionScheme
+
+    // Glides to the nearer side, then keeps the fraction once, on landing.
+    fun land(to: IntRect) {
+        lifted = true
+        gliding?.cancel()
+        gliding = scope.launch {
+            Animatable(offsetPosition.value, Offset.VectorConverter).animateTo(
+                Offset(to.left.toFloat(), to.top.toFloat()),
+                motionScheme.defaultSpatialSpec()
+            ) { offsetPosition.value = value }
+            lifted = false
+            haptics.tick()
+            onSnapFraction(getSnapFraction(to, movementBounds))
+        }
+    }
+
+    // The delegated state is read inside the layer's block below, so the lift redraws the layer and never recomposes.
+    val lift by animateFloatAsState(if (lifted) 1.12f else 1f, motionScheme.fastSpatialSpec(), label = "lift")
+    Box(Modifier.fillMaxSize().onSizeChanged { container = it }) {
+        if (container != IntSize.Zero) {
+            Box(
+                Modifier
+                    .offset { IntOffset(offsetPosition.value.x.roundToInt(), offsetPosition.value.y.roundToInt()) }
+                    .draggable2D(
+                        state = rememberDraggable2DState { delta ->
+                            if (!lifted) {
+                                gliding?.cancel()
+                                lifted = true
+                                haptics.firm()
+                            }
+                            val across = if (direction == LayoutDirection.Rtl) -delta.x else delta.x
+                            val newValue = offsetPosition.value + Offset(across, delta.y)
+                            offsetPosition.value = Offset(newValue.x.coerceIn(minPx.x, maxPx.x), newValue.y.coerceIn(minPx.y, maxPx.y))
+                        },
+                        onDragStopped = { land(snapRectToClosestEdge(held(), movementBounds, STASH_TYPE_NONE)) }
+                    )
+                    // Lifted: a little larger; its shadow stays the pane's own Material elevation.
+                    .graphicsLayer {
+                        scaleX = lift
+                        scaleY = lift
+                    }
+            ) {
+                // TalkBack's move, on the button's own node: clickable merges its own descendants, so an action on a
+                // parent would be a second stop with no name.
+                val move = CustomAccessibilityAction(moveLabel) {
+                    val now = held()
+                    val other = if (now.left <= (movementBounds.left + movementBounds.right) / 2) STASH_TYPE_RIGHT else STASH_TYPE_LEFT
+                    land(snapRectToClosestEdge(now, movementBounds, other))
+                    true
                 }
-                .pointerInput(roomX, roomY) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        val up = withTimeoutOrNull(longPress) { waitForUpOrCancellation() }
-                        if (up != null) {
+                // SMS's pane in the place of FloatingAction: a FAB's resting elevation (FabPrimaryContainerTokens'
+                // ContainerElevation, Level3), the glass inside the circle only, so the shadow is not clipped.
+                val look = LocalGlass.current
+                val backdrop = LocalGlassBackdrop.current
+                val base = Modifier.size(ComposeButtonSize)
+                Box(
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                    modifier = when {
+                        look != null && backdrop != null -> base.glassFloating(backdrop, CircleShape, look, tint = look.accentTint, lens = 1.4f, shadowElevation = ElevationTokens.Level3)
+                        else -> base.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                    }
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) {
                             haptics.firm()
                             onClick()
-                            return@awaitEachGesture
                         }
-                        haptics.firm()
-                        var where = current
-                        dragging = where
-                        drag(down.id) { change ->
-                            val d = change.positionChange()
-                            change.consume()
-                            where = Offset((where.x + d.x).coerceIn(0f, roomX), (where.y + d.y).coerceIn(0f, roomY))
-                            dragging = where
+                        .semantics {
+                            contentDescription = label
+                            customActions = listOf(move)
                         }
-                        haptics.tick()
-                        val placed = where
-                        store.update {
-                            it.copy(
-                                composeX = if (roomX > 0f) placed.x / roomX else 1f,
-                                composeY = if (roomY > 0f) placed.y / roomY else 1f
-                            )
-                        }
-                        dragging = null
-                    }
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-        ) {
-            Icon(AppIcons.NewChat, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
         }
     }
 }
 
-private val ButtonSize = 64.dp
+// The button's diameter, SMS's own (larger than the kit's TopActionSize), and MovableAction's gap to every edge.
+internal val ComposeButtonSize = 64.dp
+internal val ComposeButtonMargin = 16.dp
+
+// The scale of the square composeX and composeY are read through (see Main).
+private const val PlaceUnits = 10_000
+
+private const val STASH_TYPE_NONE = 0
+private const val STASH_TYPE_LEFT = 1
+private const val STASH_TYPE_RIGHT = 2
+
+// Bottom end: the end edge, at its lowest (a fraction of 2 on the clockwise ring below).
+private const val BOTTOM_RIGHT = 2f
+
+/**
+ * Snaps the stackBounds to the closest side of the movementBounds and returns the new bounds (boundsOut). Only
+ * the left and right sides are kept: the top and bottom edges of the original are left out, the height stays.
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#snapRectToClosestEdge
+ */
+internal fun snapRectToClosestEdge(stackBounds: IntRect, movementBounds: IntRect, stashType: Int): IntRect {
+    var leftEdge = stackBounds.left
+    if (stashType == STASH_TYPE_LEFT) {
+        leftEdge = movementBounds.left
+    } else if (stashType == STASH_TYPE_RIGHT) {
+        leftEdge = movementBounds.right
+    }
+    val boundedTop = max(movementBounds.top, min(movementBounds.bottom, stackBounds.top))
+    val boundsOut: IntRect
+
+    // Otherwise, just find the closest side
+    val fromLeft = abs(leftEdge - movementBounds.left)
+    val fromRight = abs(movementBounds.right - leftEdge)
+    val shortest = min(fromLeft, fromRight)
+    boundsOut = if (shortest == fromLeft) {
+        IntRect(IntOffset(movementBounds.left, boundedTop), stackBounds.size)
+    } else {
+        IntRect(IntOffset(movementBounds.right, boundedTop), stackBounds.size)
+    }
+    return boundsOut
+}
+
+/**
+ * Returns a fraction that describes where along the movementBounds the stackBounds are, clockwise from the
+ * top left: 0 to 1 the top side, 1 to 2 the right side, 2 to 3 the bottom, 3 to 4 the left side.
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#getSnapFraction
+ */
+internal fun getSnapFraction(stackBounds: IntRect, movementBounds: IntRect, stashType: Int = STASH_TYPE_NONE): Float {
+    val tmpBounds = snapRectToClosestEdge(stackBounds, movementBounds, stashType)
+    val widthFraction = (tmpBounds.left - movementBounds.left).toFloat() / movementBounds.width
+    val heightFraction = (tmpBounds.top - movementBounds.top).toFloat() / movementBounds.height
+    return if (tmpBounds.top == movementBounds.top) {
+        widthFraction
+    } else if (tmpBounds.left == movementBounds.right) {
+        1f + heightFraction
+    } else if (tmpBounds.top == movementBounds.bottom) {
+        2f + (1f - widthFraction)
+    } else {
+        3f + (1f - heightFraction)
+    }
+}
+
+/**
+ * Moves the stackBounds along the movementBounds to the given snap fraction (see [getSnapFraction]).
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/MovableAction.kt#applySnapFraction
+ */
+internal fun applySnapFraction(stackBounds: IntRect, movementBounds: IntRect, snapFraction: Float): IntRect {
+    var fraction = snapFraction
+    val at = if (fraction < 1f) {
+        IntOffset(movementBounds.left + (fraction * movementBounds.width).toInt(), movementBounds.top)
+    } else if (fraction < 2f) {
+        fraction -= 1f
+        IntOffset(movementBounds.right, movementBounds.top + (fraction * movementBounds.height).toInt())
+    } else if (fraction < 3f) {
+        fraction -= 2f
+        IntOffset(movementBounds.left + ((1f - fraction) * movementBounds.width).toInt(), movementBounds.bottom)
+    } else {
+        fraction -= 3f
+        IntOffset(movementBounds.left, movementBounds.top + ((1f - fraction) * movementBounds.height).toInt())
+    }
+    return IntRect(at, stackBounds.size)
+}

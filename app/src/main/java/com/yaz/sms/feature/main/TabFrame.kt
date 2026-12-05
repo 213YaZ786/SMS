@@ -83,7 +83,9 @@ fun TabFrame(
     val shown by remember { derivedStateOf { state.heightOffset > state.heightOffsetLimit / 2f } }
     FloatingFrame(
         scroll = scroll,
-        bottom = LocalDockPadding.current + 16.dp,
+        // The bar alone (LocalDockPadding, the navigation bar where no dock is drawn): an empty page is centred between
+        // the top and the bar, and the list adds the room of what floats at its bottom once, itself (ConversationsScreen).
+        bottom = LocalDockPadding.current,
         softEdge = shown,
         top = {
             // The top's height is its full height plus heightOffset, so FloatingFrame's header (its padding, its soft edge)
@@ -127,8 +129,9 @@ fun TabFrame(
             ) {
                 Column {
                     FloatingTop(title = title, leading = leading, center = center, trailing = { FloatingAction(AppIcons.Settings, "Settings", onOpenSettings) })
-                    // Until SMS can take messages, the steps to get there come first.
-                    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) { SetupZone() }
+                    // Until SMS can take messages, the steps to get there come first; their 4 dp only with the card, which
+                    // SetupZone draws on its modifier (no card, no room).
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { SetupZone(Modifier.padding(top = 4.dp)) }
                     controls?.invoke()
                 }
             }

@@ -159,8 +159,10 @@ fun PersonPage(
             // the page gutter.
             // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostPage
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            // The bottom clears the navigation bar (the dialog draws under it, decorFitsSystemWindows off), then 16 dp, as
+            // StarredPage and SharedPage end theirs on navigationBarBottom(): the last row above three buttons too.
             com.yaz.sms.ui.component.FloatingFrame(
-                bottom = 40.dp,
+                bottom = com.yaz.sms.ui.component.navigationBarBottom(),
                 scroll = list,
                 top = {}
             ) { padding ->
@@ -169,7 +171,7 @@ fun PersonPage(
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

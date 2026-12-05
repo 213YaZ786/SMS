@@ -32,10 +32,11 @@ import com.yaz.sms.core.sms.Filter
 import com.yaz.sms.core.sms.SwipeAction
 import com.yaz.sms.data.sms.Conversation
 import com.yaz.sms.di.appModule
+import com.yaz.sms.feature.conversations.ComposeButtonRoom
 import com.yaz.sms.feature.conversations.ConversationLine
 import com.yaz.sms.feature.conversations.FilterCapsule
-import com.yaz.sms.feature.conversations.HomeHeaderLayoutMobile
 import com.yaz.sms.feature.conversations.LINE_WIDTH
+import com.yaz.sms.feature.conversations.ListTopRow
 import com.yaz.sms.feature.main.TabFrame
 import com.yaz.sms.ui.component.PageGutter
 import org.junit.After
@@ -122,7 +123,7 @@ class ListTopScreenshotTest : ScreenshotBase() {
             onOpenSettings = {},
             scroll = listState,
             center = {
-                HomeHeaderLayoutMobile { widthStyle ->
+                ListTopRow(open = false, query = "", onQuery = {}, autoFocus = false, onClose = {}) { widthStyle ->
                     FilterCapsule(filter = Filter.ALL, unreadCount = 3, spamCount = 2, spamOn = true, onFilter = {}, onSearch = {}, modifier = widthStyle)
                 }
             }
@@ -130,7 +131,7 @@ class ListTopScreenshotTest : ScreenshotBase() {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + ComposeButtonRoom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

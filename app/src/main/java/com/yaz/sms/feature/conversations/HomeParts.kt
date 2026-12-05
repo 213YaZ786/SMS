@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -204,7 +205,7 @@ internal const val PINNED_FACES_MAX = 9
 /**
  * The pinned conversations as round avatars wrapping over the top of the list, as iOS Messages shows
  * its pinned conversations: the name under the avatar, and an unread one carries its count on the avatar
- * and its last message in a small bubble of glass above it. Wrapped in a FlowRow, never scrolled sideways
+ * and its last message in a small bubble over the avatar's top. Wrapped in a FlowRow, never scrolled sideways
  * (Jetpack Compose FlowRow, androidx/compose/foundation/foundation-layout/.../FlowLayout.kt,
  * https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/FlowLayout.kt:
  * maxItemsInEachRow and itemVerticalAlignment), three to a row on a phone, more as the window widens.
@@ -232,7 +233,7 @@ internal fun PinnedFaces(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)
         ) {
             pinned.take(PINNED_FACES_MAX).forEach { c ->
-                key(c.threadId) { PinnedFaceItem(c, face(c), selected(c), Modifier.width(cell), { onOpen(c) }, { onPeek(c) }) }
+                key(c.threadId) { PinnedFaceItem(c, face(c), selected(c), Modifier.width(cell), cell, { onOpen(c) }, { onPeek(c) }) }
             }
         }
     }
@@ -240,7 +241,7 @@ internal fun PinnedFaces(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?, modifier: Modifier, onOpen: () -> Unit, onPeek: () -> Unit) {
+private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?, modifier: Modifier, room: androidx.compose.ui.unit.Dp, onOpen: () -> Unit, onPeek: () -> Unit) {
     val haptics = rememberHaptics()
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -249,6 +250,9 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
     val sink by animateFloatAsState(if (pressed) 0.92f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sink")
     val unread = c.unread > 0
     val last = if (unread && !c.fromMe) com.yaz.sms.core.sms.Markup.plain(com.yaz.sms.core.sms.Effects.plain(com.yaz.sms.core.sms.SmsReactions.plain(c.snippet))).trim() else ""
+    // The bubble's words, kept while it fades out once read.
+    var shownLast by remember { mutableStateOf(last) }
+    val motionScheme = MaterialTheme.motionScheme
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
@@ -272,19 +276,6 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
                 }
             )
     ) {
-        // The last message of an unread conversation, two lines at most, above the avatar.
-        if (last.isNotEmpty()) {
-            ZoneSurface(shape = ShapeDefaults.Large, modifier = Modifier.padding(bottom = 4.dp)) {
-                Text(
-                    last,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
         Box {
             // Taken in the multi select: the check stands where the face was.
             if (selected == true) Box(
@@ -295,6 +286,36 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
             }
             // A pinned face sits on the page, not on a card: the group's ring takes the page's colour.
             else FaceAvatar(face.name, face.photo, face.look, face.members, 64.dp, windowBackground = MaterialTheme.colorScheme.background)
+            // The last message of an unread conversation laid over the face's top, inside the face's own room, as iOS
+            // Messages draws a pinned conversation's bubble: the face's height its most (matchParentSize: it takes no part in
+            // the Box's size), two lines at most and fewer where the font leaves room for less (the text ellipsizes at the
+            // height it is given), the cell's width its most, centred over the face (wrapContentWidth unbounded). So the row
+            // never changes height with unread or read. It comes and goes on the theme's effects spring, its words kept while
+            // it fades; under the count, which stays on top.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Box.kt#matchParentSize
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#wrapContentWidth
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            // not ported: matchParentSize, wrapContentWidth (Compose's own modifiers, called as they are)
+            // not ported: expressive (the theme chooses the scheme, this reads the one it holds)
+            if (last.isNotEmpty()) shownLast = last
+            Box(Modifier.matchParentSize().wrapContentWidth(unbounded = true).widthIn(max = room), contentAlignment = Alignment.TopCenter) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = last.isNotEmpty() && selected != true,
+                    enter = fadeIn(motionScheme.defaultEffectsSpec()),
+                    exit = fadeOut(motionScheme.defaultEffectsSpec())
+                ) {
+                    ZoneSurface(shape = ShapeDefaults.Large) {
+                        Text(
+                            shownLast,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
             if (unread) {
                 Box(
                     contentAlignment = Alignment.Center,

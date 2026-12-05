@@ -1,6 +1,7 @@
 package com.yaz.sms.feature.conversations
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -89,6 +90,8 @@ import com.yaz.sms.feature.main.TabFrame
 import com.yaz.sms.feature.main.rememberSetup
 import com.yaz.sms.core.dial.People
 import com.yaz.sms.feature.thread.Delivery
+import com.yaz.sms.navigation.ComposeButtonMargin
+import com.yaz.sms.navigation.ComposeButtonSize
 import com.yaz.sms.ui.component.ContactAvatar
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.clickable
@@ -556,12 +559,18 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         },
         onClose = { starredOpen = false }
     )
-    // The search folded away: the list back at its top, where the keyboard had pushed it from.
-    var wasSearching by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(searching || query.isNotEmpty()) {
-        val open = searching || query.isNotEmpty()
-        if (wasSearching && !open) listState.animateScrollToItem(0)
-        wasSearching = open
+    // The search opened or folded away: the list at its first row (the Starred row while the search is open, the cards
+    // under it), where the keyboard had pushed it from. LazyListState.requestScrollToItem takes the position at the next
+    // measure, in the pass that adds or removes the Starred row: asked as the composition is applied (SideEffect), before
+    // the list is measured, so a list already at its top keeps its rows' own glides (animateItem) and none is cut short by
+    // a scroll animated over them (animateScrollToItem's stop then second move, point 44's cause).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    // not ported: requestScrollToItem itself and snapToItemIndexInternal (LazyListState's own, called as they are)
+    val searchOpen = searching || query.isNotEmpty()
+    var wasSearching by remember { mutableStateOf(searchOpen) }
+    androidx.compose.runtime.SideEffect {
+        if (wasSearching != searchOpen) listState.requestScrollToItem(0)
+        wasSearching = searchOpen
     }
     TabFrame(
         title = if (archive) "Archive" else if (inTrash) "Trash" else null,
@@ -575,38 +584,31 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         // One glass capsule (the user, 2026-11-24): the filter menu at its start, the search after it. A tap on the
         // search part opens the field in its place, as before.
         center = if (!canFilter) null else ({
-            androidx.compose.animation.AnimatedContent(searching || query.isNotEmpty(), label = "search") { open ->
-                if (open) SearchPill(
-                    query, { query = it }, hint = "Search",
-                    modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-                    floating = true, autoFocus = searching && query.isEmpty(),
-                    onClose = { searching = false }
+            ListTopRow(
+                open = searchOpen,
+                query = query,
+                onQuery = { query = it },
+                autoFocus = searching && query.isEmpty(),
+                onClose = { searching = false }
+            ) { widthStyle ->
+                FilterCapsule(
+                    filter = filter,
+                    unreadCount = unreadCount,
+                    spamCount = spamCount,
+                    spamOn = settings.spamProtection,
+                    onFilter = {
+                        picked = null
+                        filter = it
+                    },
+                    onSearch = {
+                        rememberedHaptics.tick()
+                        searching = true
+                    },
+                    modifier = widthStyle
                 )
-                else HomeHeaderLayoutMobile { widthStyle ->
-                    FilterCapsule(
-                        filter = filter,
-                        unreadCount = unreadCount,
-                        spamCount = spamCount,
-                        spamOn = settings.spamProtection,
-                        onFilter = {
-                            picked = null
-                            filter = it
-                        },
-                        onSearch = {
-                            rememberedHaptics.tick()
-                            searching = true
-                        },
-                        modifier = widthStyle
-                    )
-                }
             }
         }),
-        controls = {
-            // The starred messages of every conversation, where the search lives (Google Messages).
-            if (!apart && canFilter && (searching || query.isNotEmpty())) Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-                com.yaz.sms.feature.thread.StarredEntry { starredOpen = true }
-            }
-        },
+        // Nothing under the top while the search is open: Starred is the list's first row then (see the list below).
         overlay = {
             // Several conversations taken: their actions in one pill, as AOSP
             // Messaging's select mode offers them (archive, read, block, delete).
@@ -782,7 +784,9 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = com.yaz.sms.ui.component.PageGutter, end = com.yaz.sms.ui.component.PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+                // At the end, once, the compose button's room above the navigation bar (TabFrame's bottom): its 64 dp and
+                // its 16 dp gap on each side, so the last card ends 16 dp above the button at rest.
+                contentPadding = PaddingValues(start = com.yaz.sms.ui.component.PageGutter, end = com.yaz.sms.ui.component.PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + ComposeButtonRoom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
               ) {
@@ -795,15 +799,26 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                         CardRow(row, cell, gap, Modifier.animateItem()) { c, m -> line(c, m) }
                     }
                 }
+                // The starred messages of every conversation, where the search lives (Google Messages): the search's first
+                // row while it is open, as Material's SearchBar shows what goes with a search in its content under the
+                // field; the top keeps its height. The rows above the cards glide with them (animateItem) when it comes.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
+                if (!apart && canFilter && searchOpen) {
+                    item(key = "starred") {
+                        Box(Modifier.animateItem().fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            com.yaz.sms.feature.thread.StarredEntry { starredOpen = true }
+                        }
+                    }
+                }
                 if (code != null && filter == Filter.ALL && query.isBlank()) {
-                    item(key = "code") { CodeChip(code.first, code.second, nameOf(code.first)) }
+                    item(key = "code") { Box(Modifier.animateItem()) { CodeChip(code.first, code.second, nameOf(code.first)) } }
                 }
                 // The first nine pinned conversations leave the rows for avatars on top (iOS Messages), in
                 // the inbox only: not in a search, the Archive, the Trash, Spam nor the Unread view.
                 val faces = if (filter == Filter.ALL && query.isBlank()) shown.filter { it.threadId in settings.pinned }.take(PINNED_FACES_MAX) else emptyList()
                 if (faces.isNotEmpty()) {
                     item(key = "pinned") {
-                        PinnedFaces(
+                        Box(Modifier.animateItem()) { PinnedFaces(
                             faces,
                             face = { c ->
                                 val entry = if (c.group) null else index.find(T9.clean(c.address))
@@ -812,7 +827,7 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                             selected = { c -> picked?.contains(c.threadId) },
                             onOpen = openConversation,
                             onPeek = peekConversation
-                        )
+                        ) }
                     }
                 }
                 val onFaces = faces.mapTo(HashSet()) { it.threadId }
@@ -1121,7 +1136,7 @@ private fun FilterMenu(
     spamOn: Boolean,
     onClick: (Filter) -> Unit
 ) {
-    GlassMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+    GlassMenu(expanded = expanded, onDismissRequest = onDismissRequest, contentOffset = CapsuleMenuOffset) {
         DropdownMenuGroup(index = 0, count = 2) {
             SelectableDropdownMenuItem(selected = filter == Filter.ALL, onClick = { onClick(Filter.ALL) }, text = "All")
             SelectableDropdownMenuItem(
@@ -1238,6 +1253,84 @@ private fun SearchHint(hints: List<String>, modifier: Modifier = Modifier) {
 // AppBarWithSearchVerticalPadding (4 dp each).
 private val AppBarWithSearchHorizontalPadding = 4.dp
 private val AppBarWithSearchVerticalPadding = 4.dp
+
+// The capsule's row, as Frontr's FeedBanner computes its own: AppBarWithSearchVerticalPadding above and below the input
+// field's least height (TopActionSize, the Search part's heightIn), 4 + 48 + 4 = 56 dp.
+private val CapsuleRowHeight = AppBarWithSearchVerticalPadding + TopActionSize + AppBarWithSearchVerticalPadding
+
+// MenuPill's own room (the panes kit's GlassMenu.kt): 14 dp above and below its 20 dp icon and labelLarge line.
+private val MenuPillVerticalPadding = 14.dp
+private val MenuPillContentHeight = 20.dp
+
+/**
+ * Where the filter menu opens (GlassMenu's `contentOffset`): 8 dp under the capsule, as the menu of an expanded
+ * AppBarWithSearch or DockedSearchBar sits under the bar, not on its edge. GlassMenu anchors on the pill, which is centred
+ * in the capsule's row, so the offset is the pill's bottom to the capsule's bottom plus the gap:
+ *   row height  = AppBarWithSearchVerticalPadding 4 + TopActionSize 48 + AppBarWithSearchVerticalPadding 4 = 56 dp
+ *   pill height = MenuPillVerticalPadding 14 + MenuPillContentHeight 20 + MenuPillVerticalPadding 14 = 48 dp
+ *   below the pill = (56 - 48) / 2 = 4 dp
+ *   offset      = 4 + 8 dp gap = 12 dp
+ * Valid while no part of the capsule is taller than the field.
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/FeedBanner.kt#CapsuleMenuOffset
+ */
+private val CapsuleMenuOffset: androidx.compose.ui.unit.DpOffset = run {
+    val row = CapsuleRowHeight
+    val pill = MenuPillVerticalPadding + MenuPillContentHeight + MenuPillVerticalPadding
+    androidx.compose.ui.unit.DpOffset(0.dp, (row - pill) / 2 + 8.dp)
+}
+
+// The compose button's room at the list's end (SmsApp's MovableAction): its 16 dp gap, its 64 dp, its 16 dp gap.
+internal val ComposeButtonRoom = ComposeButtonMargin + ComposeButtonSize + ComposeButtonMargin
+
+/**
+ * The list's one top row: the filter capsule ([capsule], given HomeHeaderLayoutMobile's width), or the search field in its
+ * place while the search is [open], AppBarWithSearch's input field in the bar's own row. Each is held in the capsule's row
+ * height, CapsuleRowHeight, a minimum, and centred in it, so the top never changes height when the search opens or closes
+ * and nothing under it moves. The swap on the theme's motion scheme: the fade on defaultEffectsSpec, the size (only at a
+ * large font, where the two differ) on defaultSpatialSpec.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+ * not ported: AppBarWithSearch (ported as the composable of this name below in this file)
+ * not ported: AppBarWithSearchImpl (its body is that composable's)
+ * not ported: expressive (the theme chooses the scheme, this reads the one it holds)
+ */
+@Composable
+internal fun ListTopRow(
+    open: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    autoFocus: Boolean,
+    onClose: () -> Unit,
+    capsule: @Composable (Modifier) -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    // The capsule's row in whole pixels as AppBarWithSearch lays it, each padding rounded on its own around the field
+    // (4 dp is 10.5 px at 420 dpi: 11 + 126 + 11), so the field's row is not a pixel shorter than the capsule's.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
+    val rowHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (AppBarWithSearchVerticalPadding.roundToPx() + TopActionSize.roundToPx() + AppBarWithSearchVerticalPadding.roundToPx()).toDp()
+    }
+    androidx.compose.animation.AnimatedContent(
+        open,
+        transitionSpec = {
+            (androidx.compose.animation.fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                androidx.compose.animation.fadeOut(motionScheme.defaultEffectsSpec()))
+                .using(androidx.compose.animation.SizeTransform { _, _ -> motionScheme.defaultSpatialSpec() })
+        },
+        contentAlignment = Alignment.Center,
+        label = "search"
+    ) { isVisible ->
+        Box(Modifier.fillMaxWidth().heightIn(min = rowHeight), contentAlignment = Alignment.Center) {
+            if (isVisible) SearchPill(
+                query, onQuery, hint = "Search",
+                modifier = Modifier.widthIn(max = CENTER_COLUMN_WIDTH).fillMaxWidth(),
+                floating = true, autoFocus = autoFocus,
+                onClose = onClose
+            )
+            else HomeHeaderLayoutMobile { widthStyle -> capsule(widthStyle) }
+        }
+    }
+}
 
 /**
  * AppBarWithSearch: a bar with a navigation icon at its start, the input field taking the room left and actions at its
