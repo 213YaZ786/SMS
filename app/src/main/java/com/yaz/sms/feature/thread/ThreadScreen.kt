@@ -66,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.theme.harmonized
 import com.yaz.sms.ui.component.QuietButton
@@ -133,6 +134,7 @@ import com.yaz.sms.navigation.LocalReadableInset
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.FloatingTop
+import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.PillItem
 import com.yaz.sms.ui.component.PillMenu
 import com.yaz.sms.ui.component.PillMotion
@@ -410,10 +412,12 @@ private fun ThreadContent(
 
     val density = LocalDensity.current
     var composerHeight by remember { mutableStateOf(0.dp) }
-    // Where the composer (and the + options) begins and where the list ends, in the window:
-    // the last message keeps the same gap above it, received or sent, options open or not.
+    // Where the composer begins and where the list ends, in the window: the last message keeps the same gap above it,
+    // received or sent; the + tiles float over the conversation and never count in it.
     var composerTop by remember { mutableStateOf(Float.NaN) }
     var listBottom by remember { mutableStateOf(Float.NaN) }
+    // The + tiles: the composer opens them, this screen draws them over the conversation (AttachArc.kt's AttachTilesState).
+    val attachTiles = remember { AttachTilesState() }
     // A message swiped to answer it: shown over the field, sent quoted.
     var quote by remember { mutableStateOf<String?>(null) }
     var quoteFrom by remember { mutableStateOf<String?>(null) }
@@ -1076,7 +1080,8 @@ private fun ThreadContent(
           }
           val newCount = if (away) unseenBelow else 0
           androidx.compose.animation.AnimatedVisibility(
-              visible = away,
+              // Under the + tiles' place: it stands aside while they are out.
+              visible = away && !attachTiles.isVisible,
               enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
               exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
               modifier = Modifier
@@ -1087,6 +1092,34 @@ private fun ThreadContent(
           ) {
               // Element X's jumpToBottom on a live timeline: scrollToBottom(force = false), see scrollToBottom below.
               LatestButton(newCount) { listState.scrollToBottom(scope, force = false) }
+          }
+          // The + tiles over the conversation, above the composer's column, as Element X's MessagesView draws its
+          // SuggestionsPickerView in the timeline's Box aligned to the bottom (MessagesViewContent its attachments menu from
+          // the composer's state) while the composer keeps its size; held up by the composer's height as LatestButton is.
+          // Never in that column: composerTop and composerHeight (the list's bottom room) never count them, so the
+          // conversation stays where it is when the + opens.
+          // https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/MessagesView.kt#MessagesViewContent
+          // https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/MessagesView.kt#L385-L398
+          // not ported: MessagesViewContent (its Box is FloatingFrame's overlay here), focusOnPinnedEvent (SMS has no pinned messages banner)
+          val motion = MaterialTheme.motionScheme
+          androidx.compose.animation.AnimatedVisibility(
+              visible = attachTiles.isVisible,
+              // No enter of its own: each tile pops in on the theme's fastSpatialSpec (AttachArc.kt's Tile); a fade on the
+              // parent would draw its layer offscreen and clip what the tiles draw above its bounds (their pop overshoots).
+              // https://developer.android.com/develop/ui/compose/graphics/draw/modifiers
+              enter = androidx.compose.animation.EnterTransition.None,
+              // Going: the fade on the theme's effects spring, the height into the composer on its spatial spring.
+              // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+              // not ported: expressive (the app's theme is MaterialExpressiveTheme: its scheme is read here)
+              exit = androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()) +
+                  androidx.compose.animation.shrinkVertically(motion.defaultSpatialSpec(), shrinkTowards = Alignment.Bottom),
+              modifier = Modifier
+                  .align(Alignment.BottomCenter)
+                  .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                  .padding(horizontal = LocalReadableInset.current)
+                  .padding(start = PageGutter, end = PageGutter, bottom = composerHeight)
+          ) {
+              AttachTiles(attachTiles.drops, attachTiles::eventSink)
           }
           Column(
               horizontalAlignment = Alignment.CenterHorizontally,
@@ -1162,6 +1195,7 @@ private fun ThreadContent(
                 // each" (BroadcastStore, read by PendingSends.send), goes as SMS; the encrypted chat and a group MMS do not.
                 plainSms = !encrypted && people.none { '@' in it } &&
                     (!group || (thread != null && thread in broadcastThreads)),
+                tiles = attachTiles,
                 onPoll = if (encrypted) ({ pollOpen = true }) else null,
                 onLive = if (encrypted) ({ seconds -> scope.launch { if (locator.share(people, seconds)) haptics.done() else { haptics.reject(); say("Could not share your location") } } }) else null,
                 onSend = { typed, sub, attachments ->
@@ -1206,8 +1240,11 @@ private fun ThreadContent(
                 // Shown once the composer is measured: its first frame never lays the messages
                 // out against a guessed gap, then moves them.
                 .graphicsLayer { alpha = if (composerTop.isNaN() || listBottom.isNaN() || unreadPending) 0f else 1f },
+            // The sides on the page gutter, the top's own (FloatingTop), so the bubbles' edges, the More button and Send
+            // line up (Frontr's PageGutter).
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/Insets.kt#PageGutter
             contentPadding = PaddingValues(
-                start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp,
+                start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp,
                 bottom = if (composerTop.isNaN() || listBottom.isNaN()) padding.calculateBottomPadding() + 16.dp
                 else with(density) { (listBottom - composerTop).coerceAtLeast(0f).toDp() } + 16.dp
             ),
@@ -2959,25 +2996,32 @@ private fun PendingBubble(p: com.yaz.sms.core.sms.PendingSends.Waiting, modifier
 /**
  * Short answers offered over the field, side by side and onto a second
  * line when they need it, each popping in a moment after the one before;
- * a tap puts it in the field, sending stays the user's.
+ * a tap puts it in the field, sending stays the user's. They keep their room in the composer's column, so the message
+ * they answer stays in sight above them, and come and go in one glide on the theme's springs: MotionScheme.expressive()'s
+ * defaultSpatialSpec for the height, its defaultEffectsSpec for the fade. Each chip at least Material's minimum
+ * interactive size (48 dp), its words centred in it; on the page gutter, as the composer under them.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+ * not ported: expressive (the app's theme is MaterialExpressiveTheme: its scheme is read), minimumInteractiveComponentSize (Material's modifier, called as it is)
  */
 @Composable
 private fun ReplyChips(replies: List<String>, onPick: (String) -> Unit) {
+    val motion = MaterialTheme.motionScheme
     androidx.compose.animation.AnimatedVisibility(
         visible = replies.isNotEmpty(),
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
-        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom)
+        enter = androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()) +
+            androidx.compose.animation.expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Bottom),
+        exit = androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()) +
+            androidx.compose.animation.shrinkVertically(motion.defaultSpatialSpec(), shrinkTowards = Alignment.Bottom)
     ) {
         var shown by remember { mutableStateOf(replies) }
         if (replies.isNotEmpty()) shown = replies
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, bottom = 8.dp)
         ) {
             // Each chip pops in as a small component, on the theme's spring (MotionScheme.expressive()'s fastSpatialSpec).
-            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-            val motion = MaterialTheme.motionScheme
             shown.forEachIndexed { i, reply ->
                 val pop = remember(reply) { Animatable(0f) }
                 LaunchedEffect(reply) {
@@ -2993,8 +3037,11 @@ private fun ReplyChips(replies: List<String>, onPick: (String) -> Unit) {
                         alpha = pop.value.coerceIn(0f, 1f)
                     }
                 ) {
-                    // Up to two lines, broken between words, when a reply is wider than the row (the 200 % font, a longer language).
-                    Text(reply, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                    // 48 dp at least, the words centred in it (the node lays out at least that and centres its content).
+                    Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                        // Up to two lines, broken between words, when a reply is wider than the row (the 200 % font, a longer language).
+                        Text(reply, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                    }
                 }
             }
         }

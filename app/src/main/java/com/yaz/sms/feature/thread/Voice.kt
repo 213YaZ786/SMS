@@ -509,7 +509,10 @@ fun VoiceTile(part: MmsPart, mine: Boolean, inBubble: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     VoiceFrame(inBubble, mine) {
-      Column(Modifier.animateContentSize()) {
+      // The transcript opening on a tap grows the column on the theme's spatial spring (MotionScheme.expressive()'s
+      // defaultSpatialSpec, read from MaterialExpressiveTheme): the only change of size it has, its line there from the start.
+      // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+      Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
         // In a bubble the tile's own margins (MessageBody) are the padding.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = if (inBubble) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Box(
@@ -567,9 +570,11 @@ private fun VoiceFrame(inBubble: Boolean, mine: Boolean, content: @Composable ()
 }
 
 /**
- * The words of a voice message under it, heard on the phone the first
- * time it is shown, by the Language app; three lines, the rest on a tap.
- * Without Language on the phone, nothing shows.
+ * The words of a voice message under it, heard on the phone the first time it is shown, by the Language app. Its one
+ * line is there from the first frame, so nothing moves when the words come: "Writing it out" before and while it
+ * listens, then the words on that same line in the same style, cut with an ellipsis, all of them on a tap (the player's
+ * column grows on the theme's spring). Heard with nothing written out, the line says so and keeps its place.
+ * Without Language on the phone, or with the setting off, nothing shows.
  */
 @Composable
 private fun Transcript(part: MmsPart) {
@@ -591,25 +596,33 @@ private fun Transcript(part: MmsPart) {
             Text(
                 words,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (open) Int.MAX_VALUE else 3,
+                maxLines = if (open) Int.MAX_VALUE else 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = modifier.clickable { open = !open }
             )
         }
-        state == com.yaz.sms.core.voice.Transcriber.State.Working -> {
+        // Heard and nothing came out (kept as no words), or the hearing failed: said on the same one line.
+        words != null || state == com.yaz.sms.core.voice.Transcriber.State.Failed -> Text(
+            "Not written out",
+            style = MaterialTheme.typography.bodyMedium,
+            color = faint,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = modifier
+        )
+        else -> {
             // Three dots that rise in turn while it listens. Its own linear loop kept (Suite U19's exception): an endless
             // wait has no end for a spring, infiniteRepeatable takes a duration-based spec and the motion scheme's are springs.
             val wave = androidx.compose.animation.core.rememberInfiniteTransition(label = "dots")
             val t by wave.animateFloat(0f, 3f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-                Text("Writing it out", style = MaterialTheme.typography.bodySmall, color = faint)
+                Text("Writing it out", style = MaterialTheme.typography.bodyMedium, color = faint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 repeat(3) { i ->
                     val lift = (1f - kotlin.math.abs(t - i - 0.5f).coerceAtMost(1f))
-                    Text(".", style = MaterialTheme.typography.bodySmall, color = faint, modifier = Modifier.graphicsLayer { translationY = -4.dp.toPx() * lift })
+                    Text(".", style = MaterialTheme.typography.bodyMedium, color = faint, modifier = Modifier.graphicsLayer { translationY = -4.dp.toPx() * lift })
                 }
             }
         }
-        else -> Unit
     }
 }
 

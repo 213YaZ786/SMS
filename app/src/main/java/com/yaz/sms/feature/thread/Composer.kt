@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import com.yaz.sms.core.mms.Attachment
 import android.content.pm.PackageManager
 import android.telephony.SmsMessage
@@ -37,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.EnterTransition
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.consume
@@ -59,6 +60,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.yaz.sms.ui.component.PageGutter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -144,6 +146,8 @@ fun Composer(
     mentionNames: List<String> = emptyList(),
     /** The SMS counter only means something for a plain SMS: off for a group MMS and for the encrypted chat. */
     plainSms: Boolean = true,
+    /** The + tiles: opened and answered here, drawn by the screen over the conversation (AttachTilesState). */
+    tiles: AttachTilesState,
     onSend: (String, Int, List<Attachment>) -> Boolean
 ) {
     val context = LocalContext.current
@@ -347,13 +351,14 @@ fun Composer(
         message = "To share your live location",
         onRefused = { haptics.reject() }
     ) { chooseLive() }
-    var arcOpen by remember { mutableStateOf(false) }
+    // The + open: the screen's AttachTilesState, which draws the tiles.
+    var arcOpen by tiles::showAttachmentSourcePicker
     // How far the finger has slid to cancel or to lock a voice message (the take itself is the delegate's, below).
     // The effect picked from the + before writing, and its chooser; kept when the screen is recreated.
     var armed by rememberSaveable(stateSaver = EffectSaver) { mutableStateOf<com.yaz.sms.core.sms.Effects.Effect?>(null) }
     var choosingEffect by remember { mutableStateOf(false) }
-    // What a pick of the + does, set where the launchers are known.
-    val pickDrop = remember { mutableStateOf<((Drop) -> Unit)?>(null) }
+    // What a pick of the + does, set where the launchers are known; the screen's tiles call it.
+    val pickDrop = tiles.pickDrop
     var slide by remember { mutableStateOf(0f) }
     var rise by remember { mutableStateOf(0f) }
     val askMic = com.yaz.sms.ui.component.rememberPermissionAsk(
@@ -515,19 +520,10 @@ fun Composer(
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
     val lift by animateFloatAsState(if (canSend) 1f else 0.86f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "send")
 
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
-        // Shown once the message is more than one SMS, or nearly so.
-        length?.let { (parts, _, left) ->
-            if (parts > 1 || left < 20) {
-                // It does nothing, so no zone: plain text on the page.
-                Text(
-                    if (parts > 1) "$parts SMS, $left left" else "$left left",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
+    // On the page gutter, the top's own (FloatingTop), so the + and Send line up with the top's buttons and the bubbles.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/Insets.kt#PageGutter
+    Column(modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 8.dp), horizontalAlignment = Alignment.End) {
+        // The SMS counter is in Send's column (below), never a row of its own here.
         // The message being answered or changed, until sent or let go.
         androidx.compose.animation.AnimatedVisibility(visible = quote != null || editing != null) {
             var shown by remember { mutableStateOf("") }
@@ -639,20 +635,13 @@ fun Composer(
             onDismiss = { choosingLive = false }
         )
         val drops = Drop.entries.filter { (it != Drop.POLL || onPoll != null) && (it != Drop.EFFECTS || onSendEffect != null) && (it != Drop.LIVE || onLive != null) }
-        // What the + offers, above the bar, on the + side: round buttons of glass.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = arcOpen && take == null,
-            // No fade on the parent: while it fades, its layer is offscreen and clips what the tiles draw
-            // above its bounds (their pop overshoots); each Tile fades and pops itself.
-            // https://developer.android.com/develop/ui/compose/graphics/draw/modifiers#compositing-strategy
-            enter = EnterTransition.None,
-            exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            AttachTiles(drops) { drop ->
-                arcOpen = false
-                pickDrop.value?.invoke(drop)
-            }
+        // What the + offers, and a voice message being recorded (the tiles then stand aside), handed to the screen that
+        // draws the tiles over the conversation, never in this column (AttachTilesState). Published once the composition
+        // is applied, as Compose's SideEffect publishes state to what this composable does not own.
+        // https://developer.android.com/develop/ui/compose/side-effects
+        androidx.compose.runtime.SideEffect {
+            tiles.drops = drops
+            tiles.recording = take != null
         }
         // Send later's clock, inside the field at its end once there are words (the field's own icons, below).
         val laterReady = onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty()
@@ -987,6 +976,35 @@ fun Composer(
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // The SMS counter, once the message is more than one SMS or nearly so, in Send's own column as AOSP Messaging
+            // keeps its indicator in the send button's column (compose_message_view.xml: mms_indicator under
+            // send_message_button), here above Send, never a row of its own. Compose's layout modifier measures it and
+            // reports no size (its layout(width, height) at 0), then places it above Send and centred on it (placeRelative
+            // mirrors it right to left): from 140 characters the field is several lines tall, so it lies in the height the
+            // row already has; a shorter row lets it rise over the conversation, never changing the composer's height. As
+            // wide as Send, or as its longest word when wider (the Text's minIntrinsicWidth), so its words wrap between
+            // them and none is broken.
+            // https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/res/layout/compose_message_view.xml
+            // https://developer.android.com/develop/ui/compose/layouts/custom
+            // https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements
+            length?.let { (parts, _, left) ->
+                if (parts > 1 || left < 20) {
+                    // It does nothing, so no zone: plain text on the page.
+                    Text(
+                        if (parts > 1) "$parts SMS, $left left" else "$left left",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.layout { measurable, constraints ->
+                            val width = maxOf(52.dp.roundToPx(), measurable.minIntrinsicWidth(constraints.maxHeight))
+                            val placeable = measurable.measure(Constraints(maxWidth = width))
+                            layout(0, 0) {
+                                placeable.placeRelative(-placeable.width / 2, -placeable.height - 4.dp.roundToPx())
+                            }
+                        }
+                    )
+                }
+            }
             // Send later's clock is inside the field at its end (the field's own icons).
             // The finger on the mic: Voice.kt's onTouch (Signal's MicrophoneRecorderView), answered by recordingHandler.
             Box(if (micMode) Modifier.pointerInput(cancelAt, lockAt) {

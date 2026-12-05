@@ -12,10 +12,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.sms.ui.component.AUTOMATED_RESULT_THRESHOLD_MILLIS
 import com.yaz.sms.ui.component.BoldButton
+import com.yaz.sms.ui.component.PageGutter
 
 /**
  * What SMS needs before it can take messages, in the order it is asked. Each message says what the step does in one
@@ -197,10 +206,12 @@ fun SetupZone(modifier: Modifier = Modifier) {
     val setup = rememberSetup()
     val step = setup.cardStep ?: return
 
+    // On the page gutter alone, the top's own (Frontr's PageGutter), so the card lines up with the top's buttons.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/Insets.kt#PageGutter
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(horizontal = 24.dp, vertical = 22.dp)
+        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = PageGutter, vertical = 22.dp)
     ) {
         // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
         Text(step.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
@@ -213,9 +224,43 @@ fun SetupZone(modifier: Modifier = Modifier) {
         setup.warning(step)?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
         }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BoldButton(filled = false, onClick = { setup.refuse(step) }) { Text(step.refuse) }
-            BoldButton(filled = true, onClick = { setup.run(step) }) { Text(setup.action(step)) }
+        // The two buttons side by side while both fit with their words on one line, else one under the other, each the
+        // whole width: FlowRow with maxItemsInEachRow and weight, as the flow layout's grid (weight shares the line an item
+        // lies on). FlowRow breaks a line on a weighted item's minimum intrinsic width, and the weight gives both the same
+        // share: so both buttons are at least as wide as the widest label on one line, measured as BalancedFlow measures
+        // its tiles' least width (TextMeasurer, the label on one line in its style, plus its sides), here in the style
+        // and between the sides Material's buttons lay their label in (OutlinedButton and FilledTonalButton:
+        // MaterialTheme.typography.labelLarge inside ButtonDefaults.ContentPadding). The line breaks as soon as the wider
+        // label no longer fits its half, so a label never wraps inside a squeezed button at a large font. Then
+        // width(IntrinsicSize.Max), the button's own one line width (its maximum intrinsic width), as the floor.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/FlowLayout.kt#FlowRow
+        // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/ui/component/BalancedFlow.kt#BalancedFlow
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#L918-L940
+        // https://developer.android.com/develop/ui/compose/layouts/flow
+        // https://developer.android.com/develop/ui/compose/layouts/intrinsic-measurements
+        // not ported: BalancedFlow (two buttons: no count per row to balance, no group label size; only its least width), perRowFor, lone (rows of more than two tiles)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        val style = MaterialTheme.typography.labelLarge
+        val labels = listOf(step.refuse, setup.action(step))
+        val oneLineWidth = remember(labels, style, density, direction) {
+            val oneLine = labels.maxOf { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width }
+            val side = with(density) {
+                ButtonDefaults.ContentPadding.calculateStartPadding(direction).roundToPx() +
+                    ButtonDefaults.ContentPadding.calculateEndPadding(direction).roundToPx()
+            }
+            with(density) { (oneLine + side).toDp() }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2
+        ) {
+            val itemModifier = Modifier.weight(1f).widthIn(min = oneLineWidth).width(IntrinsicSize.Max)
+            BoldButton(filled = false, onClick = { setup.refuse(step) }, modifier = itemModifier) { Text(labels[0]) }
+            BoldButton(filled = true, onClick = { setup.run(step) }, modifier = itemModifier) { Text(labels[1]) }
         }
     }
 }

@@ -13,8 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,8 +49,40 @@ enum class Drop(val icon: ImageVector, val label: String) {
 private val ButtonSize = 52.dp
 
 /**
+ * The + tiles' state, a plain state holder hoisted to the lowest common ancestor of the composer that opens them and the
+ * screen that draws them (Compose's state hoisting: "Plain state holder class as state owner", @Stable as LazyListState),
+ * as Element X's MessageComposerState holds showAttachmentSourcePicker and the composer's eventSink and MessagesViewContent
+ * draws AttachmentsBottomSheet from it (state.composerState) in the timeline's Box while the composer keeps its size. The
+ * composer opens the tiles, says what they offer and acts on a pick (its pickers are registered there); ThreadScreen draws
+ * them over the conversation, so they never count in the composer's height.
+ * https://developer.android.com/develop/ui/compose/state-hoisting#L9990-L10060
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/messagecomposer/MessageComposerState.kt
+ * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/messagecomposer/AttachmentsBottomSheet.kt#AttachmentsBottomSheet
+ * not ported: AttachmentsBottomSheet (the tiles are AttachTiles below, drawn by ThreadScreen; no bottom sheet)
+ */
+@Stable
+class AttachTilesState {
+    /** The + is open: its tiles show and the field is veiled. */
+    var showAttachmentSourcePicker by mutableStateOf(false)
+    /** What the + offers in this conversation, set by the composer (Element X's canShareLocation and its poll). */
+    var drops by mutableStateOf(emptyList<Drop>())
+    /** A voice message is being recorded: the tiles stand aside. */
+    var recording by mutableStateOf(false)
+    /** What a pick does, set by the composer where the pickers are registered. */
+    val pickDrop = mutableStateOf<((Drop) -> Unit)?>(null)
+    /** The tiles are over the conversation. */
+    val isVisible: Boolean get() = showAttachmentSourcePicker && !recording
+
+    /** A tile tapped: the tiles close and the composer acts on the pick (state.eventSink(PickAttachmentSource)). */
+    fun eventSink(drop: Drop) {
+        showAttachmentSourcePicker = false
+        pickDrop.value?.invoke(drop)
+    }
+}
+
+/**
  * The + of the composer: a tap shows, above it, what can go with a message
- * ([AttachTiles], drawn by the composer); a tap again puts them away.
+ * ([AttachTiles], drawn by the screen over the conversation, [AttachTilesState]); a tap again puts them away.
  * [open] tells the composer to veil its field while they are out.
  */
 @Composable
@@ -83,8 +118,8 @@ fun AttachArc(open: Boolean, onOpen: (Boolean) -> Unit, drops: List<Drop> = Drop
 /**
  * What the + offers, over the conversation: standalone round buttons of
  * glass, each with its name under it, in rows above the +, popping in one
- * after the other. Drawn in the composer (not a popup) so the glass bends
- * what lies under it.
+ * after the other. Drawn by the screen above the composer (not a popup) so
+ * the glass bends what lies under it, and the composer keeps its height.
  */
 @Composable
 fun AttachTiles(drops: List<Drop>, onPick: (Drop) -> Unit) {
