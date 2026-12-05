@@ -1,0 +1,16 @@
+New
+Material 3 Expressive look, no glass edges.
+A new guide and Settings: pure black, text size, Update by itself.
+One Screen security switch: no screenshot, a blank picture in recent apps.
+Android's Advanced Protection holds the safest settings.
+The long press menu in the middle of the screen.
+Updates through Store, never while you use SMS.
+
+Fixes
+A swipe from the top of the list scrolls it again.
+No text too small to read, names on two lines before they are cut.
+Phone numbers read left to right in Arabic.
+Every dialog a title and one line.
+No back arrows: Android's back.
+The backgrounds sheet scrolls on a phone.
+No cloud backup of the app's settings.

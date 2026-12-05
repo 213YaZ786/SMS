@@ -5,9 +5,18 @@
          permission, ${applicationId}.permission.DOOR in Store's manifest (core/update/StoreLink.kt's header):
          https://github.com/213YaZ786/Store/blob/main/app/src/main/AndroidManifest.xml#DOOR -->
     <uses-permission android:name="com.yaz.store.debug.permission.DOOR" />
+    <!-- The debug Contacts' private names and cards doors, asked in the debug build only as Store's debug door above
+         (Sisters counts ".debug" names only in a debug build). -->
+    <uses-permission android:name="com.yaz.contacts.debug.permission.PRIVATE" />
+    <uses-permission android:name="com.yaz.contacts.debug.permission.CARDS" />
     <!-- Our readers' debug builds, for the link sheet in a debug build (OurReaders), as Frontr's
          (https://github.com/213YaZ786/Frontr/blob/main/app/src/debug/AndroidManifest.xml#queries). -->
     <queries>
+        <!-- The debug Contacts' private names and cards providers, the debug Keyboard and the debug Language. -->
+        <provider android:authorities="com.yaz.contacts.debug.private" />
+        <provider android:authorities="com.yaz.contacts.debug.cards" />
+        <package android:name="com.yaz.keyboard.debug" />
+        <package android:name="com.yaz.language.debug" />
         <package android:name="com.mtga.app.debug" />
         <package android:name="com.yid.app.debug" />
         <package android:name="com.linkedout.app.debug" />

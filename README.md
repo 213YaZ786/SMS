@@ -38,21 +38,49 @@ A messaging app for Android. No account, no tracking, no ads.
 - Senders you don't know kept apart, sorted as Transactions and
   Promotions; codes still notify.
 - Voice messages written out under them by the Language app, on the phone
-  (Android 13 or newer, Voice installed).
-- Light and dark themes in your wallpaper's colours.
+  (Android 13 or newer, Language installed).
+- Light and dark themes in your wallpaper's colours, pure black, three
+  text sizes.
+- Screen security: no screenshot, no screen recording, a blank picture
+  in recent apps. With Android's Advanced Protection on, Screen security,
+  the link check and pictures from strangers held at their safest.
 
 ## Install
 
-Download the APK from [Releases](https://github.com/213YaZ786/SMS/releases)
-and install it, then set SMS as your messaging app when it asks.
-Android 12 or newer.
+Android 12 or newer. Install and update it with
+[Store](https://github.com/213YaZ786/Store), or download the APK from
+[Releases](https://github.com/213YaZ786/SMS/releases); then set SMS as
+your messaging app when it asks.
+
+## Permissions
+
+- SMS and MMS: your messages, as the messaging app.
+- Contacts and phone state: names and photos, your SIMs and numbers.
+- Notifications, full screen: new messages and incoming encrypted calls.
+- Microphone, camera and location, asked when first used: voice
+  messages, photos taken now, calls, sharing your place.
+- Own calls and foreground services: encrypted calls, shown by Dialer.
+- Start at boot: messages set for later are sent after a restart.
+- Hide overlays: other apps' windows kept off the keys and the invite
+  code.
+- Contacts' private people and shared cards, Language's translation: our
+  apps, checked as ours.
+- Internet, install packages: the encrypted chat and SMS's own updater,
+  off once Store is on the phone.
+- Store's door: SMS tells [Store](https://github.com/213YaZ786/Store)
+  when it opens and when you leave it, so an update never lands while you
+  use it.
+- Advanced Protection: whether Android's Advanced Protection is on.
 
 ## Privacy
 
-Your messages stay on your phone. The connections: a check for a new
-version on GitHub; the encrypted chat through chatmail relays (the
-fastest one, with one backup), which carry only end-to-end encrypted
-messages; the public list of dangerous sites (URLhaus), once a day. Each can be turned off in Settings.
+Your messages stay on your phone, with no cloud backup. The connections:
+the encrypted chat through chatmail relays (the fastest one, with one
+backup), which carry only end-to-end encrypted messages; a link's preview,
+only when you tap for it, from public addresses only; the public list of
+dangerous sites (URLhaus), once a day when you open SMS; the check for a
+new version on GitHub, made by Store when it is installed. The chat, the
+list and the check can each be turned off in Settings.
 
 ## Licence
 

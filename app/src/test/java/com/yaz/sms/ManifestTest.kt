@@ -146,6 +146,23 @@ class ManifestTest {
         assertFalse("com.yaz.store.debug" in packages)
     }
 
+    // requests.md point 42: the debug sisters' permissions, providers and packages live in the debug manifest only, as Store's
+    // debug door (https://github.com/213YaZ786/Store/blob/main/app/src/main/AndroidManifest.xml#DOOR); read as Store's release
+    // test reads the release manifest when built, and the main manifest beside it:
+    // https://github.com/213YaZ786/Store/blob/main/app/src/test/java/com/yaz/store/ManifestTest.kt#L78-L98
+    @Test
+    fun `the main and release manifests name no debug permission, package or authority`() {
+        val debug = mergedPath()
+        val build = File(debug.substring(0, debug.indexOf("/build/") + "/build/".length)).absoluteFile
+        val main = File(build.parentFile, "src/main/AndroidManifest.xml")
+        assertTrue("$main missing", main.isFile)
+        listOfNotNull(parse(main), release()).forEach { manifest ->
+            val authorities = manifest.children("queries").flatMap { it.children("provider") }.map { it.attr("authorities") }
+            val names = manifest.usesPermissions() + manifest.queriedPackages() + authorities
+            assertEquals(emptyList<String>(), names.filter { ".debug" in it })
+        }
+    }
+
     // Who sends what to an exported component of SMS from outside: launchers and Store (MAIN, LAUNCHER), Contacts (SHOW_KEYS,
     // SENDTO), Dialer (SENDTO, its missed call's Message), Files (SHOW_MESSAGE, extras only), the share sheet (SEND, SEND_MULTIPLE
     // with their type), a camera or a browser (an invite's link), and the system (SMS_DELIVER, WAP_PUSH_DELIVER, the invite's data

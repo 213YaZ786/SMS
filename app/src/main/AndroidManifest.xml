@@ -11,10 +11,8 @@
         android:name="${applicationId}.permission.PEOPLE"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.yaz.contacts.permission.PRIVATE" />
-    <uses-permission android:name="com.yaz.contacts.debug.permission.PRIVATE" />
     <!-- Hands the cards received over the chat to the Contacts app, signed with the same key. -->
     <uses-permission android:name="com.yaz.contacts.permission.CARDS" />
-    <uses-permission android:name="com.yaz.contacts.debug.permission.CARDS" />
     <!-- Only used when the user chooses to install updates from the app; Android asks them then. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- An update goes in without a question when the user leaves the app. -->
@@ -79,18 +77,14 @@
     <queries>
         <!-- The Contacts app's private names (signature level). -->
         <provider android:authorities="com.yaz.contacts.private" />
-        <provider android:authorities="com.yaz.contacts.debug.private" />
         <!-- The Contacts app's door for cards shared over the chat (signature level). -->
         <provider android:authorities="com.yaz.contacts.cards" />
-        <provider android:authorities="com.yaz.contacts.debug.cards" />
         <!-- Our Keyboard app, to know it is the current keyboard (its signature compared). -->
         <package android:name="com.yaz.keyboard" />
-        <package android:name="com.yaz.keyboard.debug" />
         <!-- Our Language app: it writes voice messages out and its service is what the message menu's Translate binds
              (signature checked in core/voice/Transcriber and core/translate/Translator);
              https://developer.android.com/training/package-visibility/declaring -->
         <package android:name="com.yaz.language" />
-        <package android:name="com.yaz.language.debug" />
         <!-- Our readers, whose links the link sheet opens in them (OurReaders), as Frontr's manifest
              (https://github.com/213YaZ786/Frontr/blob/main/app/src/main/AndroidManifest.xml#queries). -->
         <package android:name="com.mtga.app" />
