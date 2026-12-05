@@ -320,13 +320,14 @@ internal fun PictureViewer(uri: Uri, onClose: () -> Unit, part: MmsPart? = null)
                     }
                 }
                 // The bars may be hidden, so the buttons keep the place they have (statusBarsIgnoringVisibility).
-                AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+                // The chrome comes and goes with the bars, a fade of a part of the screen: defaultEffectsSpec (point 55).
+                AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopStart), enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) {
                     Box(Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(16.dp)) {
                         FloatingAction(AppIcons.Close, "Close", onClose)
                     }
                 }
                 // Saved or handed on from the viewer too, as AOSP Messaging's photo viewer offers.
-                if (part != null) AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+                if (part != null) AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopEnd), enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) {
                     Row(Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(16.dp)) {
                         FloatingAction(AppIcons.Download, "Save", onClick = { savePart(context, part) })
                         Spacer(Modifier.width(10.dp))
@@ -467,12 +468,15 @@ internal fun VideoViewer(uri: Uri, onClose: () -> Unit, part: MmsPart? = null) {
                 Box(Modifier.fillMaxSize()) {
                     GlassVideo(player = player, muted = muted, onMutedChange = { muted = it })
                     // The bars may be hidden, so the buttons keep the place they have (statusBarsIgnoringVisibility).
-                    AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+                    // The chrome's fade on the theme's defaultEffectsSpec, as the photo viewer's (point 55).
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                    val motion = MaterialTheme.motionScheme
+                    AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopStart), enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) {
                         Box(Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(16.dp)) {
                             FloatingAction(AppIcons.Close, "Close", onClose)
                         }
                     }
-                    if (part != null) AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+                    if (part != null) AnimatedVisibility(chrome.value, Modifier.align(Alignment.TopEnd), enter = fadeIn(motion.defaultEffectsSpec()), exit = fadeOut(motion.defaultEffectsSpec())) {
                         Row(Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(16.dp)) {
                             FloatingAction(AppIcons.Download, "Save", onClick = { savePart(context, part) })
                             Spacer(Modifier.width(10.dp))

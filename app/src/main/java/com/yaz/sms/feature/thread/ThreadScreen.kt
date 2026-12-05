@@ -2517,15 +2517,23 @@ private fun Bubble(
         // The bubble's action pills at Material's minimum interactive size (48 dp): the node lays out at least that and
         // centres the words in the pane, which takes the size it holds (ReplyChips' way).
         // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
-        if (parcel != null || appointment != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+        // Side by side while they fit, onto the next line when they do not (the 200 % font, a narrow bubble), on the
+        // bubble's side; a pill wider than the bubble breaks its words onto a second line, never cut.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/FlowLayout.kt#FlowRow
+        if (parcel != null || appointment != null || code != null) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
                 parcel?.let { number ->
                     FloatingPane(shape = CircleShape, accent = true, onClick = {
                         haptics.done()
                         copy(context, "Tracking number", number)
                     }) {
                         Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
-                            Text("Copy tracking number", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            Text("Copy tracking number", style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                         }
                     }
                 }
@@ -2543,22 +2551,21 @@ private fun Bubble(
                         }
                     }) {
                         Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
-                            Text("Add to calendar", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            Text("Add to calendar", style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                         }
                     }
                 }
-            }
-        }
-        if (code != null) {
-            Spacer(Modifier.height(6.dp))
-            FloatingPane(shape = CircleShape, accent = true, onClick = {
-                haptics.done()
-                copy(context, "Code", code, sensitive = true)
-            }) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Icon(AppIcons.Copy, contentDescription = null, modifier = DefaultIconSizeModifier)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Copy $code", style = MaterialTheme.typography.labelLarge)
+                code?.let { digits ->
+                    FloatingPane(shape = CircleShape, accent = true, onClick = {
+                        haptics.done()
+                        copy(context, "Code", digits, sensitive = true)
+                    }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Icon(AppIcons.Copy, contentDescription = null, modifier = DefaultIconSizeModifier)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Copy $digits", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         }

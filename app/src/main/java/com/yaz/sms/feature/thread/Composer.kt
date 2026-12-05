@@ -18,6 +18,7 @@ import android.telephony.SmsMessage
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -512,7 +513,12 @@ fun Composer(
         message = "To take a photo",
         onRefused = { haptics.reject() }
     ) { takePhoto() }
-    val veil by animateFloatAsState(if (arcOpen) 0.35f else 1f, label = "veil")
+    // The theme's springs for the composer's motion (point 55): the field's veil while the + is open an effect on a part of
+    // the screen (defaultEffectsSpec); the icons swapping in the field and on Send small components, their scale and size
+    // on fastSpatialSpec, their fades on fastEffectsSpec (MotionScheme.expressive()).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    val veil by animateFloatAsState(if (arcOpen) 0.35f else 1f, motion.defaultEffectsSpec(), label = "veil")
     // Google Messages counts only a plain SMS (one SMS is 160 characters; an MMS or a chat message has no such limit):
     // nothing is counted over a group MMS or the encrypted chat.
     val length = remember(text, attachments, plainSms) { if (!plainSms || text.isBlank() || attachments.isNotEmpty()) null else SmsMessage.calculateLength(text, false) }
@@ -526,7 +532,12 @@ fun Composer(
     Column(modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 8.dp), horizontalAlignment = Alignment.End) {
         // The SMS counter is in Send's column (below), never a row of its own here.
         // The message being answered or changed, until sent or let go.
-        androidx.compose.animation.AnimatedVisibility(visible = quote != null || editing != null) {
+        // Coming and going as a part of the screen: its height on defaultSpatialSpec, its fade on defaultEffectsSpec.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = quote != null || editing != null,
+            enter = fadeIn(motion.defaultEffectsSpec()) + androidx.compose.animation.expandVertically(motion.defaultSpatialSpec()),
+            exit = fadeOut(motion.defaultEffectsSpec()) + androidx.compose.animation.shrinkVertically(motion.defaultSpatialSpec())
+        ) {
             var shown by remember { mutableStateOf("") }
             var shownFrom by remember { mutableStateOf<String?>(null) }
             (editing ?: quote)?.let {
@@ -926,10 +937,13 @@ fun Composer(
                     // quick_camera_toggle's place: the camera while nothing is written, Send later's clock once words are,
                     // one turning into the other with Send's own icon (mic and Send), the clock's pop as it had over Send
                     // (MotionScheme.expressive()'s fastSpatialSpec).
-                    val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
                     AnimatedContent(
                         if (quickCamera) AppIcons.PhotoCamera else if (laterReady) AppIcons.Schedule else null,
-                        transitionSpec = { (scaleIn(pop) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+                        transitionSpec = {
+                            (scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec())) togetherWith
+                                (scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) using
+                                SizeTransform(sizeAnimationSpec = { _, _ -> motion.fastSpatialSpec() })
+                        },
                         label = "in field"
                     ) { icon ->
                         // The camera: what the + arc's Camera tile does.
@@ -1073,7 +1087,16 @@ fun Composer(
                         take?.locked == true || canSend -> 1
                         else -> 0
                     }
-                    AnimatedContent(state, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "send") { ready ->
+                    // Mic and Send turning into each other as Send's lift beside them: fastSpatialSpec and fastEffectsSpec.
+                    AnimatedContent(
+                        state,
+                        transitionSpec = {
+                            (scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec())) togetherWith
+                                (scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) using
+                                SizeTransform(sizeAnimationSpec = { _, _ -> motion.fastSpatialSpec() })
+                        },
+                        label = "send"
+                    ) { ready ->
                         if (ready == 1) Icon(AppIcons.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary)
                         else Icon(
                             AppIcons.Mic,

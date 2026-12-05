@@ -1,11 +1,6 @@
 package com.yaz.sms.feature.thread
 
 import android.net.Uri
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,74 +10,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.core.mms.MmsPart
 import com.yaz.sms.core.security.MediaCheck
-import com.yaz.sms.ui.theme.AppTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
-import org.junit.Rule
+import com.yaz.sms.screenshot.ScreenshotBase
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
  * The message bubbles' footers as drawn on a phone and a tablet, by day and by night: the time on the
  * last line when it fits, under the words when it does not or when the words run both ways, with the
- * ticks of each status, and over a held picture or under a grid of them. Same protocol as
- * PersonPageScreenshotTest (Now in Android's captureForDevice,
- * https://github.com/android/nowinandroid, core/screenshot-testing/.../ScreenshotHelper.kt).
+ * ticks of each status, and over a held picture or under a grid of them.
+ * Drawn through the app's own root (requests.md point 56), as Now in Android's captureMultiTheme draws every picture
+ * through NiaTheme and its background: ScreenshotBase's frame is AppSurface's (the theme, the quiet glass look given as
+ * LocalGlass, onBackground as the content colour, the glass ground), so the bubbles show the glass the phone shows; no
+ * background or content colour of the test's own.
+ * https://raw.githubusercontent.com/android/nowinandroid/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiTheme
+ * not ported: generateDescription (the pictures are named by ScreenshotBase), the dynamic colour and Android theme
+ * variants (the app has one theme, its colours fixed: dynamicColor = false as on every picture of the suite)
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, sdk = [36])
-class BubbleScreenshotTest {
-
-    @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
-
-    private val devices = listOf(
-        "phone" to "w411dp-h914dp-420dpi",
-        "tablet" to "w1280dp-h800dp-320dpi"
-    )
-
-    private val options = RoborazziOptions(
-        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
-        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
-    )
-
-    private fun capture(name: String, body: @Composable () -> Unit) {
-        devices.forEach { (device, qualifiers) ->
-            RuntimeEnvironment.setQualifiers(qualifiers)
-            listOf(false, true).forEach { night ->
-                compose.activity.setContent {
-                    CompositionLocalProvider(LocalInspectionMode provides true) {
-                        AppTheme(darkTheme = night, dynamicColor = false) {
-                            // The page's ground and text colour, as the app's screens give them (https://github.com/android/nowinandroid screenshot tests wrap their content in a Surface).
-                            Box(Modifier.background(MaterialTheme.colorScheme.background)) {
-                                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { body() }
-                            }
-                        }
-                    }
-                }
-                compose.waitForIdle()
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
-            }
-        }
-    }
+class BubbleScreenshotTest : ScreenshotBase() {
 
     // A bubble as the conversation draws it: its width a share of the list's, its side by who wrote it.
     @Composable

@@ -1,6 +1,7 @@
 package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.core.link.LinkCleaner
@@ -65,9 +67,16 @@ internal fun LinkPreviewCapsule(url: String) {
     // The card opens the link through the link sheet, as a tap on it in the message does (LinkAsk).
     var asking by remember(clean) { mutableStateOf(false) }
     if (asking) LinkAsk(clean, null) { asking = false }
+    // The capsule opening into a card, a part of the screen: its scale and its size on defaultSpatialSpec, its fades on
+    // defaultEffectsSpec (MotionScheme.expressive()), as the capsule's own pop reads the scheme.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = preview,
-        transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith fadeOut() },
+        transitionSpec = {
+            (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f)) togetherWith
+                fadeOut(motion.defaultEffectsSpec()) using SizeTransform(sizeAnimationSpec = { _, _ -> motion.defaultSpatialSpec() })
+        },
         label = "preview"
     ) { shown ->
         if (shown == null) {
@@ -84,7 +93,6 @@ internal fun LinkPreviewCapsule(url: String) {
             val pop = remember { Animatable(0.6f) }
             // A capsule popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
             // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-            val motion = MaterialTheme.motionScheme
             LaunchedEffect(Unit) { pop.animateTo(1f, motion.fastSpatialSpec()) }
             FloatingPane(
                 shape = CircleShape,
@@ -185,7 +193,10 @@ internal fun PlaceCard(place: com.yaz.sms.core.sms.Places.Place, subtitle: Strin
             )
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(place.label ?: "Shared place", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The place's name on two lines before the ellipsis, broken between words, as the conversation card's
+                // name (ConversationLine, point 54).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                Text(place.label ?: "Shared place", style = MaterialTheme.typography.titleSmall.copy(hyphens = Hyphens.Auto), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     // A live location says how fresh it is instead of the coordinates (LiveCard). The coordinates read left
                     // to right in right-to-left text, wrapped as a number is (shownNumber, LineageOS Dialer's

@@ -521,6 +521,10 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         )
     }
     val line: @Composable (Conversation, Modifier) -> Unit = { c, cardModifier -> lineOf(c, cardModifier, false) }
+    // The theme's springs for what moves on this page (point 55): the panes sliding in and the rows gliding to their place
+    // a part of the screen (defaultSpatialSpec), their fades on defaultEffectsSpec, as the search swap (ListTopRow).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
 
     val archive = filter == Filter.ARCHIVED
     val inTrash = filter == Filter.TRASH
@@ -616,8 +620,8 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             // Messaging's select mode offers them (archive, read, block, delete).
             androidx.compose.animation.AnimatedVisibility(
                 visible = picked != null,
-                enter = androidx.compose.animation.slideInVertically { -it } + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut(),
+                enter = androidx.compose.animation.slideInVertically(motion.defaultSpatialSpec()) { -it } + androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
+                exit = androidx.compose.animation.slideOutVertically(motion.defaultSpatialSpec()) { -it } + androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
                 modifier = Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
                     .padding(top = 8.dp)
@@ -679,8 +683,8 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             if (offer != null) undoWords[0] = offer
             androidx.compose.animation.AnimatedVisibility(
                 visible = offer != null,
-                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+                enter = androidx.compose.animation.slideInVertically(motion.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
+                exit = androidx.compose.animation.slideOutVertically(motion.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime))
                     .padding(bottom = 16.dp)
@@ -700,8 +704,8 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             // In the Trash with nothing taken: all of it at once; above the keyboard as the Undo pane.
             androidx.compose.animation.AnimatedVisibility(
                 visible = inTrash && picked == null && query.isBlank() && shown.isNotEmpty(),
-                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+                enter = androidx.compose.animation.slideInVertically(motion.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
+                exit = androidx.compose.animation.slideOutVertically(motion.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime))
                     .padding(bottom = 16.dp)
@@ -799,9 +803,9 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                 // TileGrid (tiles.chunked(columns), a row per chunk), after AOSP SystemUI's TileLayout
                 // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/src/com/android/systemui/qs/TileLayout.java
                 fun androidx.compose.foundation.lazy.LazyListScope.cards(list: List<Conversation>, key: (Conversation) -> Any) {
-                    if (columns == 1) items(list, key = key) { c -> Box(Modifier.animateItem()) { line(c, oneColumn) } }
+                    if (columns == 1) items(list, key = key) { c -> Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())) { line(c, oneColumn) } }
                     else items(list.chunked(columns), key = { row -> key(row.first()) }) { row ->
-                        CardRow(row, cell, gap, Modifier.animateItem()) { c, m -> line(c, m) }
+                        CardRow(row, cell, gap, Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())) { c, m -> line(c, m) }
                     }
                 }
                 // The starred messages of every conversation, where the search lives (Google Messages): the search's first
@@ -810,20 +814,20 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                 // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
                 if (!apart && canFilter && searchOpen) {
                     item(key = "starred") {
-                        Box(Modifier.animateItem().fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             com.yaz.sms.feature.thread.StarredEntry { starredOpen = true }
                         }
                     }
                 }
                 if (code != null && filter == Filter.ALL && query.isBlank()) {
-                    item(key = "code") { Box(Modifier.animateItem()) { CodeChip(code.first, code.second, nameOf(code.first)) } }
+                    item(key = "code") { Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())) { CodeChip(code.first, code.second, nameOf(code.first)) } }
                 }
                 // The first nine pinned conversations leave the rows for avatars on top (iOS Messages), in
                 // the inbox only: not in a search, the Archive, the Trash, Spam nor the Unread view.
                 val faces = if (filter == Filter.ALL && query.isBlank()) shown.filter { it.threadId in settings.pinned }.take(PINNED_FACES_MAX) else emptyList()
                 if (faces.isNotEmpty()) {
                     item(key = "pinned") {
-                        Box(Modifier.animateItem()) { PinnedFaces(
+                        Box(Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())) { PinnedFaces(
                             faces,
                             face = { c ->
                                 val entry = if (c.group) null else index.find(T9.clean(c.address))

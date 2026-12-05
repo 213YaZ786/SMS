@@ -1,7 +1,5 @@
 package com.yaz.sms.feature.conversations
 
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -12,70 +10,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.core.sms.SwipeAction
 import com.yaz.sms.data.sms.Conversation
 import com.yaz.sms.feature.thread.Delivery
-import com.yaz.sms.ui.theme.AppTheme
-import org.junit.Rule
+import com.yaz.sms.screenshot.ScreenshotBase
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
  * The conversation card as drawn on a phone and a tablet, by day and by night, compared with the pictures kept in
  * src/test/screenshots: the time centred on the name's line, the unread count at the end of the message's first
- * line, the face centred on the two lines. Same harness as PersonPageScreenshotTest, taken from Now in Android's
- * captureForDevice (https://github.com/android/nowinandroid, core/screenshot-testing/.../ScreenshotHelper.kt).
+ * line, the face centred on the two lines. Drawn through the app's own root (requests.md point 56), ScreenshotBase's
+ * AppSurface frame (the theme, the quiet glass look, onBackground, the glass ground), as Now in Android's
+ * captureMultiTheme draws through NiaTheme and its background, so the cards show the glass the phone shows.
+ * https://raw.githubusercontent.com/android/nowinandroid/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiTheme
  * Dates are fixed years back so the time reads "d MMM yyyy" whatever the day the test runs.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // A plain Application: the app's own starts the chat engine, none of the screen's business.
 @Config(application = android.app.Application::class, sdk = [36])
-class ConversationCardScreenshotTest {
-
-    @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
-
-    // Now in Android's DefaultTestDevices, phone and tablet.
-    private val devices = listOf(
-        "phone" to "w411dp-h914dp-420dpi",
-        "tablet" to "w1280dp-h800dp-320dpi"
-    )
-
-    private val options = RoborazziOptions(
-        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
-        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
-    )
-
-    private fun capture(name: String, body: @Composable () -> Unit) {
-        devices.forEach { (device, qualifiers) ->
-            RuntimeEnvironment.setQualifiers(qualifiers)
-            listOf(false, true).forEach { night ->
-                compose.activity.setContent {
-                    CompositionLocalProvider(LocalInspectionMode provides true) {
-                        AppTheme(darkTheme = night, dynamicColor = false) { body() }
-                    }
-                }
-                compose.waitForIdle()
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
-            }
-        }
-    }
+class ConversationCardScreenshotTest : ScreenshotBase() {
 
     private fun talk(
         id: Long, snippet: String, unread: Int = 0, fromMe: Boolean = false, address: String = "+33612345678", failed: Boolean = false

@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -294,7 +296,9 @@ fun EmojiPickerDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                         setOnEmojiPickedListener { onPick(it.emoji) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(380.dp).padding(8.dp)
+                // 380 dp at most and never past the dialog's window (a phone on its side): the window's height caps it,
+                // the picker filling what is left of the two.
+                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).fillMaxHeight().padding(8.dp)
             )
         }
     }

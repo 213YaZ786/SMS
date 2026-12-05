@@ -376,8 +376,10 @@ private fun Main(wide: Boolean, open: OpenThread?, onClose: () -> Unit, onOpenSe
             }
             if (wide) Box(Modifier.weight(0.58f).fillMaxHeight()) {
                 // The conversation has its own background and glass (ThreadScreen), so it stands outside the
-                // list's glass source. Crossfade between the empty pane and the page, as Contacts.
-                androidx.compose.animation.Crossfade(open, label = "pane") { shown ->
+                // list's glass source. Crossfade between the empty pane and the page, as Contacts; a fade of a part of
+                // the screen, on the theme's defaultEffectsSpec as the NavHost's fades (MotionScheme.expressive()).
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                androidx.compose.animation.Crossfade(open, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "pane") { shown ->
                     if (shown == null) EmptyZone(
                         title = "Choose a conversation",
                         message = "It opens here.",

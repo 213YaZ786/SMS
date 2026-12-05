@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -256,7 +257,16 @@ internal fun Peek(
                             }.minimumInteractiveComponentSize()
                         ) {
                             ContactAvatar(title, photo, 36.dp, look = look)
-                            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            // Two lines before the ellipsis, broken between words, a word wider than the line at a syllable,
+                            // as the conversation card's name (ConversationsScreen's ConversationLine, point 54).
+                            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleMedium.copy(hyphens = Hyphens.Auto),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                         }
                         Spacer(Modifier.height(4.dp))
                         last.forEach { m ->

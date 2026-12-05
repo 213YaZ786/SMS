@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.data.sms.Conversation
@@ -106,11 +107,31 @@ internal fun CodeChip(c: Conversation, code: String, from: String?) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Code from ${from ?: c.address}, ${minutesAgo(c.date)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Who sent it on two lines before the ellipsis, broken between words, as the conversation card's name
+                // (ConversationLine, point 54).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                Text(
+                    "Code from ${from ?: c.address}, ${minutesAgo(c.date)}",
+                    style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 RollingCode(code.chunked(3).joinToString(" "))
             }
             ZoneSurface(shape = CircleShape, accent = true) {
-                AnimatedContent(copied, transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "copied") { done ->
+                // Copy turning into Copied, a small component: its scale and its size on fastSpatialSpec, its fade on
+                // fastEffectsSpec, as the chip's pop beside it (MotionScheme.expressive()).
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                AnimatedContent(
+                    copied,
+                    transitionSpec = {
+                        (scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec())) togetherWith
+                            (scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) using
+                            SizeTransform(sizeAnimationSpec = { _, _ -> motion.fastSpatialSpec() })
+                    },
+                    label = "copied"
+                ) { done ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                         Icon(if (done) AppIcons.Done else AppIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -140,16 +161,19 @@ internal fun ServicesStack(services: List<Conversation>, open: Boolean, onToggle
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
     val spread by animateFloatAsState(if (open) 0f else 1f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spread")
     Box(Modifier.widthIn(max = LINE_WIDTH).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
-        // The panes underneath, seen only while folded.
+        // The panes underneath, seen only while folded: each the front card's size, whatever the font makes it, by Box's
+        // matchParentSize (measured after the card, taking no part in the Box's size), never a height of their own.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Box.kt#matchParentSize
+        // not ported: matchParentSize (BoxScope's own modifier, called as it is)
         for (k in 2 downTo 1) {
             ZoneSurface(
                 shape = ShapeDefaults.ExtraLarge,
                 modifier = Modifier
-                    .matchParentSizeOf()
+                    .matchParentSize()
                     .padding(horizontal = (10 * k).dp)
                     .offset(y = (6 * k * spread).dp)
                     .graphicsLayer { alpha = 0.55f * spread }
-            ) { Box(Modifier.height(60.dp)) }
+            ) { }
         }
         val shape = ShapeDefaults.ExtraLarge
         ZoneSurface(
@@ -181,9 +205,6 @@ internal fun ServicesStack(services: List<Conversation>, open: Boolean, onToggle
         }
     }
 }
-
-/** Fills the box its siblings set, under them. */
-private fun Modifier.matchParentSizeOf(): Modifier = this.fillMaxWidth().height(64.dp)
 
 /** What a pinned avatar shows of a conversation: its name, photo and look. */
 internal class PinnedFace(
@@ -228,7 +249,8 @@ internal fun PinnedFaces(
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-            itemVerticalAlignment = Alignment.Bottom,
+            // The faces level along a row, a name on two lines hanging under its own face (point 54).
+            itemVerticalAlignment = Alignment.Top,
             maxItemsInEachRow = columns,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)
         ) {
@@ -342,11 +364,13 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
         }
         // A name that is the number shown left to right (shownName, LineageOS Dialer's nameIsNumber, requests.md point 37).
         // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updatePrimaryNameAndPhoto
+        // Two lines before the ellipsis, broken between words, as the conversation card's name (point 54).
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
         Text(
             com.yaz.sms.feature.compose.shownName(face.name),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(hyphens = Hyphens.Auto),
             fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp)

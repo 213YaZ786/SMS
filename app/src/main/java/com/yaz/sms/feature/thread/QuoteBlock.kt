@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -126,7 +127,10 @@ internal fun QuoteBlock(
     ) {
         Column(Modifier.padding(start = 11.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
             quote.sender?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = bar, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Who wrote it on two lines before the ellipsis, broken between words, as the conversation card's name
+                // (ConversationLine, point 54) and Element X's ReplyToReadyContent its text.
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
+                Text(it, style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto), fontWeight = FontWeight.Bold, color = bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 // Cut on a whole grapheme (Signal's BreakIteratorCompat, core/common/Graphemes.kt).

@@ -362,13 +362,22 @@ private fun CountField(state: androidx.compose.foundation.text.input.TextFieldSt
             }
         }.then(androidx.compose.foundation.text.input.InputTransformation.maxLength(2))
     }
+    // BasicTextField's TextFieldSizeNode makes it ten letters wide unless held: held at its widest count's digits,
+    // measured in its own style as computeMinSize measures its default text, with the 8 dp sides, 72 dp at least.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/text/TextFieldSize.kt#computeMinSize
+    // not ported: TextFieldSizeNode, TextFieldSize, legacyTextFieldMinSize (BasicTextField's own, run inside it)
+    val style = MaterialTheme.typography.headlineMedium
+    val measurer = rememberTextMeasurer()
+    val digits = with(LocalDensity.current) { measurer.measure(SEND_AGAIN_MAX.toString(), style, softWrap = false, maxLines = 1).size.width.toDp() }
     androidx.compose.foundation.text.BasicTextField(
         state = state,
+        // 72 dp at least, wider as its headlineMedium digits grow with the font (ui-rules 6: a minimum, never a size),
+        // the digits kept off the field's edge.
         modifier = Modifier
-            .width(72.dp)
+            .widthIn(min = 72.dp, max = maxOf(72.dp, digits + 16.dp))
             .clip(ShapeDefaults.Large)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            .padding(vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             // Tapped, the number is selected whole, so "3" typed replaces it (with the cursor before
             // the 1, "3" made 31, held at 10). TextFieldState.edit and its selection, Compose's
             // user-input page: https://developer.android.com/develop/ui/compose/text/user-input
@@ -376,7 +385,7 @@ private fun CountField(state: androidx.compose.foundation.text.input.TextFieldSt
                 if (focus.isFocused) state.edit { selection = androidx.compose.ui.text.TextRange(0, length) }
             }
             .semantics { contentDescription = "Number of copies" },
-        textStyle = MaterialTheme.typography.headlineMedium.copy(
+        textStyle = style.copy(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         ),

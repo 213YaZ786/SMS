@@ -121,8 +121,9 @@ abstract class ScreenshotBase {
     }
 
     // The frame both take: the theme, the app's quiet glass look (none when [plain]), the ground, the readable column of a wide
-    // window as SmsApp wraps its routes, and a key per picture so a tap in one does not decide the next.
-    private fun draw(night: Boolean, plain: Boolean, body: @Composable () -> Unit) {
+    // window as SmsApp wraps its routes, and a key per picture so a tap in one does not decide the next. Open to a test that
+    // reads the screen in this frame under qualifiers of its own (WordsWholeTest's 360 dp phone at 200 %).
+    protected fun draw(night: Boolean, plain: Boolean, body: @Composable () -> Unit) {
         val picture = pictures++
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {

@@ -1,98 +1,36 @@
 package com.yaz.sms.feature.thread
 
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.data.sms.Box
 import com.yaz.sms.data.sms.Message
-import com.yaz.sms.ui.theme.AppTheme
-import org.junit.Rule
+import com.yaz.sms.screenshot.ScreenshotBase
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
  * The person page as drawn on a phone and a tablet, by day and by night,
  * compared with the pictures kept in src/test/screenshots: a block moved
- * or cut in two fails the build. Taken from Now in Android's
- * captureForDevice (https://github.com/android/nowinandroid,
- * core/screenshot-testing/.../ScreenshotHelper.kt): the screen's size set
- * through Robolectric's qualifiers, inspection mode on, one picture each.
+ * or cut in two fails the build. Drawn through the app's own root (requests.md point 56): ScreenshotBase's AppSurface
+ * frame (the theme, the quiet glass look given as LocalGlass, onBackground, the glass ground), which the page's own
+ * dialog inherits, as Now in Android's captureMultiTheme draws through NiaTheme and its background; so the page shows
+ * the glass the phone shows.
+ * https://raw.githubusercontent.com/android/nowinandroid/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiTheme
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // A plain Application: the app's own starts the chat engine, none of the screen's business.
 @Config(application = android.app.Application::class, sdk = [36])
-class PersonPageScreenshotTest {
+class PersonPageScreenshotTest : ScreenshotBase() {
 
-    @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
-
-    // Now in Android's DefaultTestDevices, phone and tablet.
-    private val devices = listOf(
-        "phone" to "w411dp-h914dp-420dpi",
-        "tablet" to "w1280dp-h800dp-320dpi"
-    )
-
-    private val options = RoborazziOptions(
-        // Pixel-perfect, as Now in Android's DefaultRoborazziOptions: a word changed is a change.
-        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
-        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
-    )
-
-    // As captureForDevice: the qualifiers first, then the content set on the activity again.
-    private fun capture(name: String, body: @Composable () -> Unit) {
-        devices.forEach { (device, qualifiers) ->
-            RuntimeEnvironment.setQualifiers(qualifiers)
-            listOf(false, true).forEach { night ->
-                compose.activity.setContent {
-                    CompositionLocalProvider(LocalInspectionMode provides true) {
-                        AppTheme(darkTheme = night, dynamicColor = false) { body() }
-                    }
-                }
-                compose.waitForIdle()
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
-            }
-        }
-    }
-
-    // The phone by day right to left in Arabic and at 200 % text, as the suite's ScreenshotBase draws its rtl and font200
-    // variants (requests.md point 37: a number reads left to right, nothing under 14 sp, the name whole).
+    // The phone by day right to left in Arabic, then at 200 % text and on a 360 dp phone, ScreenshotBase's variants
+    // (requests.md point 37: a number reads left to right, nothing under 14 sp, the name whole).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
     private fun edges(name: String, body: @Composable () -> Unit) {
-        val savedQualifiers = RuntimeEnvironment.getQualifiers()
-        val savedFontScale = RuntimeEnvironment.getFontScale()
-        try {
-            listOf(
-                Triple("rtl_phone_light", "ar-ldrtl-w411dp-h914dp-420dpi", 1f),
-                Triple("edge_font200", "w411dp-h914dp-420dpi", 2f)
-            ).forEach { (variant, qualifiers, fontScale) ->
-                RuntimeEnvironment.setQualifiers(qualifiers)
-                RuntimeEnvironment.setFontScale(fontScale)
-                compose.activity.setContent {
-                    CompositionLocalProvider(LocalInspectionMode provides true) {
-                        AppTheme(darkTheme = false, dynamicColor = false) { body() }
-                    }
-                }
-                compose.waitForIdle()
-                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_$variant.png", roborazziOptions = options)
-            }
-        } finally {
-            RuntimeEnvironment.setQualifiers(savedQualifiers)
-            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
-        }
+        capture(name, rtl = true, body = body)
+        captureEdge(name, body = body)
     }
 
     private fun said(id: Long, body: String, box: Box = Box.RECEIVED) =
@@ -116,7 +54,7 @@ class PersonPageScreenshotTest {
 
     @Test
     fun contact() {
-        capture("person_contact", contactPage)
+        capture("person_contact", body = contactPage)
         edges("person_contact", contactPage)
     }
 
@@ -144,7 +82,7 @@ class PersonPageScreenshotTest {
                 groupTools = group(chat = true), onClose = {}
             )
         }
-        capture("person_group_chat", page)
+        capture("person_group_chat", body = page)
         edges("person_group_chat", page)
     }
 
@@ -172,7 +110,7 @@ class PersonPageScreenshotTest {
 
     @Test
     fun stranger() {
-        capture("person_stranger", strangerPage)
+        capture("person_stranger", body = strangerPage)
         edges("person_stranger", strangerPage)
     }
 }
