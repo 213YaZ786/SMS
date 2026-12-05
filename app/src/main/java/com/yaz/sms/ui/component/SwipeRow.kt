@@ -1,8 +1,6 @@
 package com.yaz.sms.ui.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,8 +42,14 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, modifier: Modifier = Modifi
     val pull = remember { Animatable(0f) }
     var armed by remember { mutableStateOf(false) }
     val reach = with(LocalDensity.current) { 88.dp.toPx() }
+    // The item's slides read the theme's motion scheme (MotionScheme.expressive() in every app's theme): the fling out on its
+    // fastSpatialSpec, the return to rest on its defaultSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: MotionScheme's standard() and slow specs (the theme is expressive; nothing here is slow); the effects specs (the
+    // action's alpha follows the finger, not a spec)
+    val motionScheme = MaterialTheme.motionScheme
     fun sideOf(x: Float) = if (x < 0f) end else start
-    Box(modifier.pointerInput(start, end) {
+    Box(modifier.pointerInput(start, end, motionScheme) {
         detectHorizontalDragGestures(
             onDragEnd = {
                 val action = sideOf(pull.value)
@@ -53,18 +57,18 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, modifier: Modifier = Modifi
                 armed = false
                 scope.launch {
                     if (fire && action!!.removes) {
-                        pull.animateTo(if (pull.value < 0f) -size.width.toFloat() else size.width.toFloat(), tween(180))
+                        pull.animateTo(if (pull.value < 0f) -size.width.toFloat() else size.width.toFloat(), motionScheme.fastSpatialSpec())
                         action.run()
                         pull.snapTo(0f)
                     } else {
                         if (fire) action!!.run()
-                        pull.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 400f))
+                        pull.animateTo(0f, motionScheme.defaultSpatialSpec())
                     }
                 }
             },
             onDragCancel = {
                 armed = false
-                scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 400f)) }
+                scope.launch { pull.animateTo(0f, motionScheme.defaultSpatialSpec()) }
             },
             onHorizontalDrag = { change, dx ->
                 val beyond = kotlin.math.abs(pull.value) > reach

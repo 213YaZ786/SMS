@@ -61,6 +61,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 
 // Settings as tiles, the one look of every app (SMS's, 2026-10-28; Dialer's iconTint). Each app lists its
@@ -232,6 +233,10 @@ private fun SectionListRow(section: SettingsSection, index: Int, count: Int, sel
  * appears under a header
  * (https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedVisibility.kt,
  * https://developer.android.com/develop/ui/compose/animation/composables-modifiers#animatedvisibility).
+ * The fold and the unfold read the theme's motion scheme (MotionScheme.expressive() in every app's theme): the height on its
+ * defaultSpatialSpec, the fade on its defaultEffectsSpec, so a section folding while another unfolds move on one spring.
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+ * not ported: MotionScheme's standard(), fast and slow specs (the theme is expressive; the tiles' block is neither a small part nor slow)
  */
 @Composable
 fun SettingsFoldedSections(
@@ -240,6 +245,7 @@ fun SettingsFoldedSections(
     onOpen: (SettingsSection?) -> Unit,
     tilesOf: @Composable (SettingsSection) -> Unit
 ) {
+    val motionScheme = MaterialTheme.motionScheme
     Column {
         sections.forEachIndexed { index, which ->
             val expanded = which == open
@@ -249,8 +255,8 @@ fun SettingsFoldedSections(
             }
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = expandVertically(motionScheme.defaultSpatialSpec<IntSize>()) + fadeIn(motionScheme.defaultEffectsSpec<Float>()),
+                exit = shrinkVertically(motionScheme.defaultSpatialSpec<IntSize>()) + fadeOut(motionScheme.defaultEffectsSpec<Float>())
             ) {
                 // Room around the grid so the tiles' soft shadows are not cut while it slides.
                 Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) { tilesOf(which) }
