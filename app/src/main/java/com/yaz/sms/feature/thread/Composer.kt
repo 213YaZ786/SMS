@@ -58,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -600,8 +601,11 @@ fun Composer(
             },
             onDismiss = { choosingEffect = false }
         )
-        // The styles: a tap wraps the selection (or the word) in one. Shown on MentionLine's row, beside the clock.
-        // Only in the encrypted chat (effectsCarried): over SMS and MMS the marks would reach the other phone as symbols.
+        // The styles: a tap wraps the selection (or the word) in one. Shown on MentionLine's row, over the field, once Aa
+        // is on. Only in the encrypted chat (effectsCarried): over SMS and MMS the marks would reach the other phone as symbols.
+        // Each a round pane at Material's minimum interactive size (LocalMinimumInteractiveComponentSize, 48 dp) around its
+        // 24 dp icon, as Material's own icon buttons reserve it.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
         val styleButtons: (@Composable () -> Unit)? = if (effectsCarried && formatting && text.isNotEmpty() && take == null) ({
             listOf(
                 com.yaz.sms.core.sms.Markup.Style.BOLD to AppIcons.FormatBold,
@@ -616,9 +620,9 @@ fun Composer(
                         replace(0, this.length, t)
                         selection = androidx.compose.ui.text.TextRange(r.first, r.last)
                     }
-                }, modifier = Modifier.size(40.dp)) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = style.name.lowercase(), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                }) {
+                    Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = style.name.lowercase(), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -650,8 +654,7 @@ fun Composer(
                 pickDrop.value?.invoke(drop)
             }
         }
-        // The members offered while an @ is typed, as pills on the start side of the row that carries Send later's
-        // clock at its end, over the bar (MentionLine).
+        // Send later's clock, inside the field at its end once there are words (the field's own icons, below).
         val laterReady = onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty()
         // Send later: the clock's tap, and Send held (Signal's SendButton long press opens the scheduled send).
         fun sendLater() {
@@ -659,19 +662,15 @@ fun Composer(
             onSchedule?.invoke(text, sub)
             state.clearText()
         }
+        // The members offered while an @ is typed, and the styles once Aa is on, on the row over the bar (MentionLine).
         MentionLine(
             names = mentionMatches,
-            laterReady = laterReady,
             onMention = { who ->
                 val (t, c) = com.yaz.sms.core.chat.Mentions.insert(text, sel.end, who)
                 state.edit {
                     replace(0, this.length, t)
                     selection = androidx.compose.ui.text.TextRange(c)
                 }
-            },
-            onLater = {
-                haptics.tick()
-                sendLater()
             },
             styles = styleButtons
         )
@@ -819,12 +818,18 @@ fun Composer(
                         }
                     }
                 }
-              Box {
-                // Signal's quick camera button beside the field, shown while nothing is written or waiting
-                // (conversation_input_panel.xml: quick_camera_toggle).
-                // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/res/layout/conversation_input_panel.xml
+              // The field and its own icons at its end, as Signal's compose bubble: the editor's container ends at
+              // attachment_barrier, the start of quick_attachment_toggle, the row of in-field buttons at the bubble's end
+              // and bottom (quick_camera_toggle in it). This Row is that barrier: the words end where the icons start, and
+              // the icons sit inside the field, never on a row of their own over it.
+              // https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/res/layout/conversation_input_panel.xml#quick_camera_toggle
+              Row(verticalAlignment = Alignment.Bottom) {
+                // Signal's quick camera, shown while nothing is written or waiting.
                 val quickCamera = text.isEmpty() && attachments.isEmpty() && editing == null
-                Box(Modifier.padding(start = 18.dp, end = if ((effectsCarried && text.isNotEmpty()) || quickCamera) 44.dp else 18.dp, top = 15.dp, bottom = 15.dp)) {
+                // Aa: only in the encrypted chat (over SMS and MMS the marks would reach the other phone as symbols).
+                val styleToggle = effectsCarried && text.isNotEmpty()
+                val inField = quickCamera || styleToggle || laterReady
+                Box(Modifier.weight(1f).padding(start = 18.dp, end = if (inField) 0.dp else 18.dp, top = 15.dp, bottom = 15.dp)) {
                     val hint = if (locating) "Finding where you are…" else if (lost) "Not found: is location on?" else if (attachments.isNotEmpty()) "Add a message, or send" else if (armed != null) "Your message, with its effect" else "Message"
                     if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val faded = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -904,27 +909,41 @@ fun Composer(
                             .contentReceiver(receiveImages)
                     )
                 }
-                // The camera: what the + arc's Camera tile does.
-                if (quickCamera) PressedIconTap(
-                    icon = AppIcons.PhotoCamera,
-                    label = "Camera",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp)
-                ) {
-                    haptics.tick()
-                    arcOpen = false
-                    pickDrop.value?.invoke(Drop.CAMERA)
-                }
-                // Aa: the styles, shown or put away; only in the encrypted chat (over SMS and MMS the marks would reach
-                // the other phone as symbols).
-                if (effectsCarried && text.isNotEmpty()) PressedIconTap(
-                    icon = AppIcons.TextFormat,
-                    label = "Text styles",
-                    tint = if (formatting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 6.dp)
-                ) {
-                    haptics.tick()
-                    formatting = !formatting
+                // quick_attachment_toggle: its buttons' 24 dp icons end 16 dp before the bubble's end (layout_marginEnd),
+                // here each in its 48 dp target, so 4 dp. Nothing under them: the one line field (15 dp, the line, 15 dp)
+                // is 48 dp at the default text size, so the targets fill its height and never grow it.
+                if (inField) Row(Modifier.padding(end = 4.dp)) {
+                    // Aa: the styles, shown or put away.
+                    if (styleToggle) PressedIconTap(
+                        icon = AppIcons.TextFormat,
+                        label = "Text styles",
+                        tint = if (formatting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                    ) {
+                        haptics.tick()
+                        formatting = !formatting
+                    }
+                    // quick_camera_toggle's place: the camera while nothing is written, Send later's clock once words are,
+                    // one turning into the other with Send's own icon (mic and Send), the clock's pop as it had over Send
+                    // (MotionScheme.expressive()'s fastSpatialSpec).
+                    val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+                    AnimatedContent(
+                        if (quickCamera) AppIcons.PhotoCamera else if (laterReady) AppIcons.Schedule else null,
+                        transitionSpec = { (scaleIn(pop) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+                        label = "in field"
+                    ) { icon ->
+                        // The camera: what the + arc's Camera tile does.
+                        if (icon == AppIcons.PhotoCamera) PressedIconTap(icon = icon, label = "Camera", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier) {
+                            haptics.tick()
+                            arcOpen = false
+                            pickDrop.value?.invoke(Drop.CAMERA)
+                        }
+                        // Send later: the kit's ChoiceDialog through TimeChoice, as Send held offers it.
+                        if (icon == AppIcons.Schedule) PressedIconTap(icon = icon, label = "Send later", tint = MaterialTheme.colorScheme.primary, modifier = Modifier) {
+                            haptics.tick()
+                            sendLater()
+                        }
+                    }
                 }
               }
               }
@@ -968,7 +987,7 @@ fun Composer(
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Send later's clock is in the row above (MentionLine), over Send.
+            // Send later's clock is inside the field at its end (the field's own icons).
             // The finger on the mic: Voice.kt's onTouch (Signal's MicrophoneRecorderView), answered by recordingHandler.
             Box(if (micMode) Modifier.pointerInput(cancelAt, lockAt) {
                 onTouch(context, recordingDelegate, recordingHandler, cancelAt, lockAt)
@@ -1042,7 +1061,15 @@ fun Composer(
 }
 
 /**
- * A tap target of 40 dp inside the field's glass: transparent, no ripple, no shape; the icon itself shows the press
+ * A tap target inside the field's glass at Material's minimum interactive size around its 24 dp icon: Material's
+ * Modifier.minimumInteractiveComponentSize (LocalMinimumInteractiveComponentSize, 48 dp; its node lays out at least that
+ * and centres the icon), inside the clickable so all of it is the target and it reaches TalkBack at that size; the field
+ * keeps its height, the target overlapping its padding (Material's way: the target larger than what is drawn).
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+ * not ported: MinimumInteractiveModifier, MinimumInteractiveModifierNode, updateAlignmentLines (Material's own, called
+ * through its modifier as they are), MinimumInteractiveTopAlignmentLine, MinimumInteractiveLeftAlignmentLine (nothing
+ * aligns to the icon's drawn edge), LocalMinimumInteractiveComponentEnforcement (deprecated)
+ * Transparent, no ripple, no shape; the icon itself shows the press
  * by dimming and shrinking (alpha 0.4, scale 0.88), as a highlighted UIButton dims its icon in iOS.
  * Pressed state: https://developer.android.com/develop/ui/compose/touch-input/user-interactions/handling-interactions
  * (interactionSource.collectIsPressedAsState); the spring as RoundAction (ui/component/RoundAction.kt).
@@ -1063,13 +1090,13 @@ private fun PressedIconTap(
     val dim by animateFloatAsState(if (pressed) 0.4f else 1f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "dim")
     val sink by animateFloatAsState(if (pressed) 0.88f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sink")
     Box(
-        modifier.size(40.dp).clickable(
+        modifier.clickable(
             interactionSource = source,
             indication = null,
             role = androidx.compose.ui.semantics.Role.Button,
             onClickLabel = label,
             onClick = onClick
-        ),
+        ).minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
         Icon(
