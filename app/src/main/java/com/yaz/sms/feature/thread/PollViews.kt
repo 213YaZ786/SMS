@@ -20,103 +20,166 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ShapeDefaults
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.BoldIconButton
 import com.yaz.sms.ui.component.QuietButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.core.sms.Polls
+import com.yaz.sms.ui.component.DialogNameField
 import com.yaz.sms.ui.component.ZoneAlertDialog
+import com.yaz.sms.ui.component.rememberDialogNameState
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
 import kotlinx.coroutines.delay
 
-/** A new poll: a question and two to six choices. */
+/**
+ * A new poll: a question and two to six choices, each in the app's own name field (DialogNameField), laid out as Frontr's
+ * NameDialog lays its one: the field's state read as text, the confirm enabled once it holds what it needs, Cancel beside it.
+ * Here Send needs the question and two choices. The key of a choice (1️⃣ to 6️⃣) is Polls.write's, given at sending in the
+ * order of the choices kept, so the fields show no key of their own. Cut on a whole grapheme at sending, a newline (only a
+ * paste brings one) made a space, as GroupNameDialog cuts at saving (Signal's BreakIteratorCompat, core/common/Graphemes.kt).
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#NameDialog
+ */
 @Composable
 internal fun PollDialog(onSend: (String, List<String>) -> Unit, onDismiss: () -> Unit) {
     val haptics = rememberHaptics()
-    var question by remember { mutableStateOf("") }
-    val options = remember { mutableStateListOf("", "") }
-    val ready = question.isNotBlank() && options.count { it.isNotBlank() } >= 2
+    val state = rememberDialogNameState()
+    // A field state per choice; each row keyed by its own state, so a choice taken out leaves the others' text and focus.
+    val options = remember { mutableStateListOf(TextFieldState(), TextFieldState()) }
+    val name = state.text.toString()
+    val ready = name.isNotBlank() && options.count { it.text.isNotBlank() } >= 2
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val requester = remember { FocusRequester() }
+    val onConfirm = {
+        haptics.done()
+        onSend(name.replace('\n', ' ').takeWhole(200), options.map { it.text.toString().replace('\n', ' ').takeWhole(100) })
+    }
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Poll") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = question,
-                    // A single line, Next moves to the first choice; a newline can only come from a paste and
-                    // becomes a space. Compose's ImeAction.Next moves focus by default (KeyboardActions,
-                    // https://developer.android.com/develop/ui/compose/text/user-input#keyboard-actions);
-                    // cut on a whole grapheme (Signal's BreakIteratorCompat, core/common/Graphemes.kt).
-                    onValueChange = { question = it.replace('\n', ' ').takeWhole(200) },
-                    singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
-                    placeholder = { Text("Question") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                options.forEachIndexed { i, option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = option,
-                            onValueChange = { options[i] = it.replace('\n', ' ').takeWhole(100) },
-                            singleLine = true,
-                            // Next to the following choice, the last one Done (the keyboard closes): Compose's default
-                            // key actions for those (https://developer.android.com/develop/ui/compose/text/user-input#keyboard-actions).
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                imeAction = if (i == options.lastIndex) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Next
-                            ),
-                            placeholder = { Text("Choice ${i + 1}") },
-                            leadingIcon = { Text(Polls.keys[i]) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (options.size > 2) BoldIconButton(onClick = {
-                            haptics.tick()
-                            options.removeAt(i)
-                        }) { Icon(AppIcons.Close, contentDescription = "Remove") }
+            // What is typed reads in its own direction, as the poll's bubble shows it (TextDirection.Content): DialogNameField
+            // takes its text style from LocalTextStyle, so a left-to-right question in a right-to-left app keeps its "?" at its end.
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+            ProvideTextStyle(TextStyle(textDirection = TextDirection.Content)) {
+                // The dialog's text slot is bounded (ZoneAlertDialog's weight): six choices at a 200 % font scroll inside it.
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // The action key keeps Compose's own default (defaultKeyboardActionWithResult), which DialogNameField's
+                    // onDone replaces: Next moves to the first choice.
+                    DialogNameField(
+                        state, "Question",
+                        onDone = { defaultKeyboardActionWithResult(ImeAction.Next, focusManager, keyboardController) },
+                        modifier = Modifier.focusRequester(requester),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
+                    )
+                    options.forEachIndexed { i, option ->
+                        key(option) {
+                            // Next to the following choice, the last one Done (the keyboard closes).
+                            val imeAction = if (i == options.lastIndex) ImeAction.Done else ImeAction.Next
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                DialogNameField(
+                                    option, "Choice ${i + 1}",
+                                    onDone = { defaultKeyboardActionWithResult(imeAction, focusManager, keyboardController) },
+                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = imeAction)
+                                )
+                                if (options.size > 2) BoldIconButton(onClick = {
+                                    haptics.tick()
+                                    options.removeAt(i)
+                                }) { Icon(AppIcons.Close, contentDescription = "Remove") }
+                            }
+                        }
                     }
-                }
-                AnimatedVisibility(options.size < Polls.MAX, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    QuietButton(onClick = {
-                        haptics.tick()
-                        options.add("")
-                    }) {
-                        Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Add a choice")
+                    // Each DialogNameField asks for the focus once the dialog's first frame has passed, the last one composed
+                    // winning: the question takes it back on the frame after (a choice added later keeps it, as it should).
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        requester.requestFocus()
+                    }
+                    AnimatedVisibility(options.size < Polls.MAX, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        QuietButton(onClick = {
+                            haptics.tick()
+                            options.add(TextFieldState())
+                        }) {
+                            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add a choice")
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            BoldButton(filled = true, enabled = ready, onClick = {
-                haptics.done()
-                onSend(question, options.toList())
-            }) { Text("Send") }
+            BoldButton(onClick = onConfirm, enabled = ready, filled = true) { Text("Send") }
         },
         dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+/**
+ * What a poll field's action key does: Compose's own default for its IME action, which DialogNameField's onDone stands in
+ * for (Next and Previous move the focus, Done hides the keyboard); false for an action with no default.
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/text/input/internal/TextFieldDecoratorModifier.kt#defaultKeyboardActionWithResult
+ * not ported: onImeActionPerformed (DialogNameField's onKeyboardAction calls onDone, which calls this)
+ */
+private fun defaultKeyboardActionWithResult(imeAction: ImeAction, focusManager: FocusManager, keyboardController: SoftwareKeyboardController?): Boolean =
+    when (imeAction) {
+        ImeAction.Next -> {
+            focusManager.moveFocus(FocusDirection.Next)
+            true
+        }
+        ImeAction.Previous -> {
+            focusManager.moveFocus(FocusDirection.Previous)
+            true
+        }
+        ImeAction.Done -> {
+            keyboardController?.hide()
+            true
+        }
+        else -> false
+    }
 
 /**
  * A poll in its bubble: each choice a bar that fills with its share of
@@ -139,7 +202,10 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Poll, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(poll.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            // The question reads in its own direction, from its first strong letter, the layout's when it has none: a
+            // left-to-right question in a right-to-left app keeps its "?" at its end, as a message's words do (MessageBody).
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+            Text(poll.question, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content), fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
         poll.options.forEachIndexed { i, option ->
@@ -181,7 +247,8 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(option, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    // A choice in its own direction too (TextDirection.Content, as the question).
+                    Text(option, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (chosen) Icon(AppIcons.Done, contentDescription = "Your vote", tint = accent, modifier = Modifier.padding(start = 6.dp).size(18.dp))
                     if (total > 0) Text(
                         "${(share * 100).toInt()}%",

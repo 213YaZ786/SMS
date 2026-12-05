@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -304,10 +306,15 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                         .padding(horizontal = 5.dp)
                 ) {
+                    // The card's label, "9+" left to right (unreadLabel); TalkBack keeps reading the bare count, without
+                    // the wrap's marks, as UnreadBadge keeps its own words (clearAndSetSemantics).
                     Text(
-                        if (c.unread > 9) "9+" else c.unread.toString(),
+                        unreadLabel(c.unread),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.clearAndSetSemantics {
+                            text = androidx.compose.ui.text.AnnotatedString(if (c.unread > 9) "9+" else c.unread.toString())
+                        }
                     )
                 }
             }

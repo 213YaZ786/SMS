@@ -1615,7 +1615,10 @@ internal fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
     )
 }
 
-internal fun unreadLabel(count: Int): String = if (count > 9) "9+" else count.toString()
+// "9+" shown left to right as a number is (shownNumber: BidiFormatter.unicodeWrap with TextDirectionHeuristics.LTR), so a
+// right-to-left layout never reads it "+9"; the semantics keep their own words (UnreadBadge's "$count unread").
+// https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+internal fun unreadLabel(count: Int): String = if (count > 9) com.yaz.sms.feature.compose.shownNumber("9+") else count.toString()
 
 /**
  * A stack that hands up the first baseline of its first child that has one, as a Text does (a Column does not), so a

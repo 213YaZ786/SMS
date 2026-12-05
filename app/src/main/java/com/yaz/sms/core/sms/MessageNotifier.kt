@@ -252,8 +252,11 @@ class MessageNotifier(private val context: Context) {
         val intent = open(thread, recipient.firstOrNull().orEmpty())
         val builder = NotificationCompat.Builder(context, FAILED)
         builder.setSmallIcon(R.drawable.ic_stat_sms)
-        builder.setContentTitle("Not sent")
-        builder.setContentText(failedText(recipient, failedMessages(thread)))
+        // One line under the person or the group, as Signal's title and line: the name over "Not sent, tap to try again";
+        // nobody to name, that line is the title alone.
+        val (title, line) = failedText(recipient, failedMessages(thread))
+        builder.setContentTitle(title)
+        if (line != null) builder.setContentText(line)
         builder.setContentIntent(intent)
         builder.setAutoCancel(true)
         builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -304,13 +307,16 @@ class MessageNotifier(private val context: Context) {
     private fun conversationTitle(participants: List<String>): String =
         participants.joinToString(", ") { ContactLookup.nameOf(context, it) ?: Numbers.format(context, it) }
 
-    /** "Not sent" under the title: the one message or the count, to the person or the group (shortened). */
-    private fun failedText(recipient: List<String>, failedMessages: Int): String {
+    /**
+     * The title and the one line of "Not sent": the person or the group (shortened) over "Not sent, tap to try again", the
+     * count before it when more than one failed; with nobody to name, that line is the title and there is no line.
+     */
+    private fun failedText(recipient: List<String>, failedMessages: Int): Pair<String, String?> {
         val name = if (recipient.size > 1) truncateGroupMessageName(conversationTitle(recipient))
         else recipient.firstOrNull()?.let { ContactLookup.nameOf(context, it) ?: Numbers.format(context, it) }.orEmpty()
         val count = failedMessages.coerceAtLeast(1)
-        val to = if (name.isBlank()) "" else " to $name"
-        return if (count == 1) "Your message$to. Tap to try again." else "$count messages$to. Tap to try again."
+        val line = if (count == 1) "Not sent, tap to try again" else "$count not sent, tap to try again"
+        return if (name.isBlank()) line to null else name to line
     }
 
     /**
@@ -393,15 +399,19 @@ class MessageNotifier(private val context: Context) {
         return true
     }
 
-    /** A picture message that could not be downloaded. */
+    /**
+     * A picture message that could not be downloaded: the sender's name over "Picture message waiting for mobile data", or
+     * that line alone as the title when the sender is not known.
+     */
     fun pictureFailed(from: String?) {
         val name = from?.takeIf { it.isNotBlank() }?.let { ContactLookup.nameOf(context, it) ?: Numbers.format(context, it) }
+        val line = "Picture message waiting for mobile data"
         post(
             PICTURE_ID,
             NotificationCompat.Builder(context, FAILED)
                 .setSmallIcon(R.drawable.ic_stat_sms)
-                .setContentTitle("Picture message not downloaded")
-                .setContentText(if (name != null) "From $name. Check mobile data." else "Check mobile data.")
+                .setContentTitle(name ?: line)
+                .setContentText(if (name != null) line else null)
                 .setAutoCancel(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .build()

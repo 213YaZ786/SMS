@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
@@ -51,6 +52,7 @@ import com.yaz.sms.feature.thread.MessageBody
 import com.yaz.sms.feature.thread.MessageFooter
 import com.yaz.sms.feature.thread.PictureViewer
 import com.yaz.sms.feature.thread.PollCard
+import com.yaz.sms.feature.thread.PollDialog
 import com.yaz.sms.feature.thread.SelectTextDialog
 import com.yaz.sms.feature.thread.SendAgainDialog
 import com.yaz.sms.navigation.ReadableScroll
@@ -87,10 +89,10 @@ import org.robolectric.annotation.GraphicsMode
  * - delete_dialog (an SMS), delete_for_everyone_dialog (the user's own chat message: for everyone, for me, Cancel) and
  *   delete_chat_received_dialog: ThreadScreen.kt's DeleteDialog.
  * - poll_results_bubble and poll_vote_bubble: PollViews.kt's PollCard in the thread's own bubble (BubbleGlass and
- *   MessageBody, as ThreadScreen's Bubble lays a poll), a friend's poll voted on and the user's own not yet. PollDialog has no picture: its fields are the
- *   value-based OutlinedTextField, which never lets Compose idle inside a dialog window under Robolectric 4.18 (a plain
- *   Dialog, the field disabled, read-only, multi-line or the clock stepped by hand alike), where the state-based
- *   OutlinedTextField of DialogNameField does.
+ *   MessageBody, as ThreadScreen's Bubble lays a poll), a friend's poll voted on and the user's own not yet.
+ * - poll_dialog (empty) and poll_dialog_filled (the user's own poll typed in, a third choice added): PollViews.kt's
+ *   PollDialog, its fields the kit's DialogNameField (state-based, so Compose idles in its window, requests.md point 41).
+ *   The words go in through each field's SetText action, as NameFieldDraftScreenshotTest types its name.
  * - relay_dialog: SettingsScreen's Relays (the Encrypted chat section opened, the Relays tile tapped).
  * - select_text_dialog: ConversationTools.kt's SelectTextDialog.
  * - send_again_dialog and send_again_attachments_dialog: MessageMenu.kt's SendAgainDialog.
@@ -219,6 +221,29 @@ class SheetsScreenshotTest : ScreenshotBase() {
                 Polls.Poll("Which day suits everyone for the move, the van is booked for the whole week?", listOf("Monday", "Wednesday evening", "Saturday morning, early")),
                 mine = true, counts = emptyMap(), voted = emptyList(), delivery = Delivery.Read
             )
+        }
+    }
+
+    // The thread's call of a new poll, nothing typed yet.
+    @Test
+    fun poll() = every("poll_dialog") { PollDialog(onSend = { _, _ -> }, onDismiss = {}) }
+
+    // The same dialog with pollToVote's poll typed in: the question, a third choice added, the three choices.
+    @Test
+    fun pollFilled() = every("poll_dialog_filled", interact = ::typePoll) { PollDialog(onSend = { _, _ -> }, onDismiss = {}) }
+
+    // performTextReplacement's step on each field in turn (NameFieldDraftScreenshotTest's typeName): its SetText action with
+    // the words. "Add a choice" is tapped through its own OnClick action first (openSection).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/TextActions.kt#performTextReplacement
+    private fun typePoll() {
+        openSection("Add a choice")
+        val words = listOf(
+            "Which day suits everyone for the move, the van is booked for the whole week?",
+            "Monday", "Wednesday evening", "Saturday morning, early"
+        )
+        words.forEachIndexed { i, text ->
+            compose.onAllNodes(hasSetTextAction())[i].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }
+            compose.waitForIdle()
         }
     }
 

@@ -228,13 +228,18 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     val tiles: Map<SettingsSection, List<SettingsTile>> = mapOf(
         CHAT to listOf(
             // A switch tile (accent wash, switch role); its second line reads "On, connected", "On, connecting"
-            // or "Off" (the engine's status, lower-cased) in place of On / Off.
+            // or "Off" (the engine's status, lower-cased) in place of On / Off. "On" alone while the engine has given no
+            // state yet (RichChat's status starts at "Off" until it starts), never "On, off".
             SettingsSwitchTile(
                 id = "chat", name = "Encrypted chat", title = "Encrypted chat with SMS users", icon = AppIcons.Lock,
                 // The status in our words only: the engine's own text (RichChat.statusDetail) is never shown.
                 summary = if (settings.richChat) chatStatus else "Messages go as SMS and MMS only.",
                 checked = settings.richChat,
-                stateText = if (settings.richChat) "On, ${chatStatus.lowercase()}" else "Off",
+                stateText = when {
+                    !settings.richChat -> "Off"
+                    chatStatus == "Off" -> "On"
+                    else -> "On, ${chatStatus.lowercase()}"
+                },
                 onChange = { on ->
                     viewModel.setRichChat(on)
                     if (on) com.yaz.sms.core.chat.ChatLife.wake() else chat.stop()
