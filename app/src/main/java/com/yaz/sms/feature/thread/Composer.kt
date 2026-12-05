@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -743,16 +744,20 @@ fun Composer(
                 // An effect chosen from the +, inside the bar with the words it goes with.
                 armed?.let { effect ->
                     val face = effectFaces.firstOrNull { it.first == effect }?.second
+                    // The pill at Material's minimum interactive size (48 dp) inside its clickable, its words and its 24 dp
+                    // cross centred in it, as the reply chips over the field (ReplyChips).
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 10.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .clickable(onClickLabel = "No effect") { haptics.tick(); armed = null }
+                            .minimumInteractiveComponentSize()
                             .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Text((face?.first ?: "✨") + "  " + (face?.second ?: "Effect"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Icon(AppIcons.Close, contentDescription = "No effect", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+                        Icon(AppIcons.Close, contentDescription = "No effect", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(start = 6.dp).then(DefaultIconSizeModifier))
                     }
                 }
                 // What goes with the text, inside the bar it leaves with, each with its cross.
@@ -769,7 +774,7 @@ fun Composer(
                             Box {
                                 // A picture is its square; a file, a card or a sound grows to hold its name and size.
                                 Box(
-                                    Modifier.padding(top = 6.dp, end = 6.dp).widthIn(min = 66.dp, max = 132.dp).heightIn(min = 66.dp).clip(ShapeDefaults.Large)
+                                    Modifier.padding(top = 8.dp, end = 8.dp).widthIn(min = 66.dp, max = 132.dp).heightIn(min = 66.dp).clip(ShapeDefaults.Large)
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -792,16 +797,22 @@ fun Composer(
                                             if (shownSize > 0) Text(android.text.format.Formatter.formatShortFileSize(context, shownSize), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                         }
                                 }
+                                // The cross drawn small on the corner, its target Material's minimum interactive size (48 dp)
+                                // centred on it inside the clickable (the node lays out at least that and centres what it
+                                // holds), moved 8 dp out so its middle stays on the round; the icon at Material's 24 dp.
+                                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
                                 Box(
-                                    Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.inverseSurface)
+                                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).clip(CircleShape)
                                         .clickable(onClickLabel = "Remove") {
                                             haptics.tick()
                                             attachments = attachments.toMutableList().also { removeAttachment(it, a) }
-                                        },
+                                        }
+                                        .minimumInteractiveComponentSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(AppIcons.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(16.dp))
+                                    Box(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.inverseSurface).padding(4.dp)) {
+                                        Icon(AppIcons.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = DefaultIconSizeModifier)
+                                    }
                                 }
                             }
                         }

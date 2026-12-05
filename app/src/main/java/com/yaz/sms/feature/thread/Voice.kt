@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -515,8 +516,11 @@ fun VoiceTile(part: MmsPart, mine: Boolean, inBubble: Boolean = false) {
       Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
         // In a bubble the tile's own margins (MessageBody) are the padding.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = if (inBubble) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            // Play and Pause at Material's minimum interactive size (48 dp) inside the clickable, round as IconButton clips it,
+            // the icon at its 24 dp (RoundIcon's way, ConversationTools.kt).
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
             Box(
-                Modifier.size(40.dp).clickable {
+                Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
                     haptics.tick()
                     if (playing) {
                         player?.pause()
@@ -534,10 +538,10 @@ fun VoiceTile(part: MmsPart, mine: Boolean, inBubble: Boolean = false) {
                             playing = true
                         }
                     }
-                },
+                }.minimumInteractiveComponentSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(if (playing) AppIcons.Pause else AppIcons.Play, contentDescription = if (playing) "Pause" else "Play", tint = accent)
+                Icon(if (playing) AppIcons.Pause else AppIcons.Play, contentDescription = if (playing) "Pause" else "Play", tint = accent, modifier = DefaultIconSizeModifier)
             }
             Canvas(Modifier.weight(1f).height(26.dp).padding(horizontal = 6.dp)) {
                 val bar = 3.dp.toPx()

@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,11 +83,17 @@ fun TabFrame(
     }
     // The soft edge under the top goes with it once more than half of it has left.
     val shown by remember { derivedStateOf { state.heightOffset > state.heightOffsetLimit / 2f } }
+    // The keyboard's inset, following its animation: with it up (the search typing), the page ends above it as above the
+    // bar, the union of both at the bottom (the larger), as the conversation's composer stands on them (ThreadScreen.kt).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/androidMain/kotlin/androidx/compose/foundation/layout/WindowInsets.android.kt#ime
+    // not ported: ime itself (WindowInsetsHolder's, read through WindowInsets.ime as it is)
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     FloatingFrame(
         scroll = scroll,
-        // The bar alone (LocalDockPadding, the navigation bar where no dock is drawn): an empty page is centred between
-        // the top and the bar, and the list adds the room of what floats at its bottom once, itself (ConversationsScreen).
-        bottom = LocalDockPadding.current,
+        // The bar alone (LocalDockPadding, the navigation bar where no dock is drawn), or the keyboard over it: an empty
+        // page is centred between the top and the bar, and the list adds the room of what floats at its bottom once,
+        // itself (ConversationsScreen).
+        bottom = maxOf(LocalDockPadding.current, keyboard),
         softEdge = shown,
         top = {
             // The top's height is its full height plus heightOffset, so FloatingFrame's header (its padding, its soft edge)

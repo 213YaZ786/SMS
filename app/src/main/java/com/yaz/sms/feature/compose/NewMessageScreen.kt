@@ -7,15 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -137,7 +141,11 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
     }
     val found = remember(people, query) { People.search(people, query) }
     val typed = query.filter { it.isDigit() || it == '+' }.takeIf { it.count(Char::isDigit) >= 3 && query.none(Char::isLetter) }
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+    // The list ends above the keyboard as above the navigation bar: the union of both insets (the larger at the bottom),
+    // as the conversation's composer stands on them (ThreadScreen.kt), the keyboard's inset following its animation.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/androidMain/kotlin/androidx/compose/foundation/layout/WindowInsets.android.kt#ime
+    // not ported: ime itself (WindowInsetsHolder's, read through WindowInsets.ime as it is)
+    val bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 16.dp
     val chat: com.yaz.sms.core.chat.RichChat = koinInject()
     val chatOn = chat.enabled
     // Two ways to write to several people, as AOSP Messaging's "Group messaging" setting offers them
@@ -204,9 +212,16 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     })
                 }
             )
+            // The people taken, wrapped onto as many lines as they need, never cut past the width: Compose's FlowRow, its
+            // items centred on each line. Each chip at Material's minimum interactive size (48 dp): the node lays out at least
+            // that and centres the words in the pane, which takes the size it holds.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/FlowLayout.kt#FlowRow
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+            // not ported: FlowRow and minimumInteractiveComponentSize themselves (Compose's and Material's, called as they are)
             if (group && chosen.isNotEmpty()) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)
                 ) {
                     chosen.forEach { n ->
@@ -216,8 +231,10 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                             chosen = chosen - n
                             onContactChipsChanged(oldCount, chosen.size)
                         }) {
-                            // A first name, or the whole number shown left to right (shownNumber); the chip removes the bare one.
-                            Text(name?.substringBefore(' ') ?: shownNumber(n), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                                // A first name, or the whole number shown left to right (shownNumber); the chip removes the bare one.
+                                Text(name?.substringBefore(' ') ?: shownNumber(n), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            }
                         }
                     }
                 }
@@ -236,14 +253,17 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val widest = modes.maxOf { measurer.measure(it.first, style, softWrap = false, maxLines = 1).size.width }
                     val sideBySide = with(density) { widest.toDp() } * 2 + 28.dp * 2 + 8.dp <= maxWidth
+                    // Each pill at Material's minimum interactive size (48 dp), its words centred in it, as the chips above.
                     val pill: @Composable (Pair<String, Boolean>, Modifier) -> Unit = { (label, value), modifier ->
                         FloatingPane(shape = CircleShape, accent = each == value, modifier = modifier, onClick = { each = value }) {
-                            Text(
-                                label,
-                                style = style,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
+                            Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    style = style,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                     if (sideBySide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,10 +278,31 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
             }
         }
     ) { padding ->
+        // The contact under the finger stays under it when the top grows or shrinks (the chips with the first pick, the two
+        // ways with the second, a chip taken away): the list's first visible item is asked at its offset plus the change,
+        // in the composition that gives the list its new top padding, so both reach the list's next measure together.
+        // LazyListState.requestScrollToItem keeps the position by index for that measure, as Element X's
+        // keepScrollPositionIfNewestItemIsDisplayed asks its first visible item again (ThreadScreen.kt) and the conversations
+        // list asks its first row when its search opens (ConversationsScreen.kt): once the composition is applied
+        // (SideEffect), before the list is measured. The change in pixels as the list rounds its padding (roundToPx); the
+        // first top measured is only kept (the frame gives 0 until its top is measured).
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+        // not ported: requestScrollToItem itself and snapToItemIndexInternal (LazyListState's own, called as they are)
+        val listTop = padding.calculateTopPadding() + 4.dp
+        val measured = padding.calculateTopPadding() > 0.dp
+        val listTopPx = with(androidx.compose.ui.platform.LocalDensity.current) { listTop.roundToPx() }
+        var heldTopPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        androidx.compose.runtime.SideEffect {
+            if (measured) {
+                val d = listTopPx - heldTopPx
+                if (heldTopPx > 0 && d != 0) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + d)
+                heldTopPx = listTopPx
+            }
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = listTop, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

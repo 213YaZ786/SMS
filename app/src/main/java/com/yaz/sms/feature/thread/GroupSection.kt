@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.QuietButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -300,11 +301,14 @@ private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)
                     Text(com.yaz.sms.feature.compose.shownNumber(number), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            // Material's minimum interactive size (48 dp) inside the clickable, round as IconButton clips it, the icon at its
+            // 24 dp (RoundIcon's way, ConversationTools.kt).
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
             if (onRemove != null) Box(
-                Modifier.size(44.dp).clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = onRemove),
+                Modifier.clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = onRemove).minimumInteractiveComponentSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+                Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = DefaultIconSizeModifier)
             }
         }
     }

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -669,7 +671,10 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                 }
             }
             // What was just done (Trash, archive, block) can be taken back for a few seconds: the Undo pane,
-            // its words kept while it slides out.
+            // its words kept while it slides out. Above the keyboard as above the bar (the union of both insets), as the
+            // conversation's composer stands on them (ThreadScreen.kt).
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/androidMain/kotlin/androidx/compose/foundation/layout/WindowInsets.android.kt#ime
+            // not ported: ime itself (WindowInsetsHolder's, read through WindowInsets.ime as it is)
             val offer = undoing
             if (offer != null) undoWords[0] = offer
             androidx.compose.animation.AnimatedVisibility(
@@ -677,7 +682,7 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime))
                     .padding(bottom = 16.dp)
             ) {
                 FloatingPane(shape = CircleShape) {
@@ -692,13 +697,13 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                     }
                 }
             }
-            // In the Trash with nothing taken: all of it at once.
+            // In the Trash with nothing taken: all of it at once; above the keyboard as the Undo pane.
             androidx.compose.animation.AnimatedVisibility(
                 visible = inTrash && picked == null && query.isBlank() && shown.isNotEmpty(),
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
-                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime))
                     .padding(bottom = 16.dp)
             ) {
                 FloatingPane(shape = CircleShape) {

@@ -1137,7 +1137,9 @@ private fun ThreadContent(
                 haptics.tick()
                 loadTry++
             }) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                // At Material's minimum interactive size (48 dp; the node lays out at least that and centres the row).
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text("Could not read messages", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(10.dp))
                     Text("Retry", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -2512,6 +2514,9 @@ private fun Bubble(
                 )
             }
         }
+        // The bubble's action pills at Material's minimum interactive size (48 dp): the node lays out at least that and
+        // centres the words in the pane, which takes the size it holds (ReplyChips' way).
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
         if (parcel != null || appointment != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                 parcel?.let { number ->
@@ -2519,7 +2524,9 @@ private fun Bubble(
                         haptics.done()
                         copy(context, "Tracking number", number)
                     }) {
-                        Text("Copy tracking number", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                            Text("Copy tracking number", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        }
                     }
                 }
                 appointment?.let { at ->
@@ -2535,7 +2542,9 @@ private fun Bubble(
                             )
                         }
                     }) {
-                        Text("Add to calendar", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                            Text("Add to calendar", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        }
                     }
                 }
             }
@@ -2546,8 +2555,8 @@ private fun Bubble(
                 haptics.done()
                 copy(context, "Code", code, sensitive = true)
             }) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Icon(AppIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Icon(AppIcons.Copy, contentDescription = null, modifier = DefaultIconSizeModifier)
                     Spacer(Modifier.width(8.dp))
                     Text("Copy $code", style = MaterialTheme.typography.labelLarge)
                 }

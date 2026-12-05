@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,9 +110,13 @@ internal fun LinkPreviewCapsule(url: String) {
                     }
                 }
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    if (loading) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                    else Icon(AppIcons.Link, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                // At Material's minimum interactive size (48 dp; the node lays out at least that and centres the row), the
+                // pane taking the size it holds; the link's icon at Material's 24 dp, the wait in the same room so the
+                // capsule keeps its width.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    if (loading) CircularProgressIndicator(strokeWidth = 2.dp, modifier = DefaultIconSizeModifier)
+                    else Icon(AppIcons.Link, contentDescription = null, modifier = DefaultIconSizeModifier, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(6.dp))
                     Text("Preview", style = MaterialTheme.typography.labelLarge)
                 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.QuietButton
 import androidx.compose.runtime.Composable
@@ -247,17 +248,34 @@ internal fun StarredEntry(onClick: () -> Unit) {
     }
 }
 
+/**
+ * Material's default icon size (IconButtonSmallTokens.IconSize, 24 dp, internal to Material): the size Icon gives an
+ * icon that brings none, and an icon button's. Every tap target's icon in the conversation takes it (requests.md point 53).
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Icon.kt#DefaultIconSizeModifier
+ * not ported: defaultSizeFor, isInfinite (Icon's own, for a painter of no size: the app's icons are vectors of 24 dp)
+ */
+internal val DefaultIconSizeModifier = Modifier.size(24.dp)
+
+/**
+ * A round icon target of the search pill (Older, Newer, Close): the clickable at Material's minimum interactive size
+ * (LocalMinimumInteractiveComponentSize, 48 dp; its node lays out at least that and centres the icon), inside the
+ * clickable so all of it is the target and TalkBack's; the icon at Material's 24 dp, the ripple round as IconButton clips it.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+ * not ported: MinimumInteractiveModifier, MinimumInteractiveModifierNode, updateAlignmentLines (Material's own, called
+ * through its modifier), MinimumInteractiveTopAlignmentLine, MinimumInteractiveLeftAlignmentLine (nothing aligns to the
+ * icon's drawn edge), LocalMinimumInteractiveComponentEnforcement (deprecated)
+ */
 @Composable
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     Box(
-        Modifier.size(40.dp).clickable(enabled = enabled, onClickLabel = label) {
+        Modifier.clip(CircleShape).clickable(enabled = enabled, onClickLabel = label) {
             haptics.tick()
             onClick()
-        },
+        }.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = label, tint = if (enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.35f), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = if (enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.35f), modifier = DefaultIconSizeModifier)
     }
 }
 
@@ -311,8 +329,9 @@ fun LatestButton(newCount: Int, onClick: () -> Unit) {
             haptics.tick()
             onClick()
         }) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(AppIcons.ArrowDown, contentDescription = "Newest messages", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            // Material's minimum interactive size around its 24 dp icon (the pane takes the size of what it holds).
+            Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                Icon(AppIcons.ArrowDown, contentDescription = "Newest messages", tint = MaterialTheme.colorScheme.primary, modifier = DefaultIconSizeModifier)
             }
         }
         if (newCount > 0) Box(

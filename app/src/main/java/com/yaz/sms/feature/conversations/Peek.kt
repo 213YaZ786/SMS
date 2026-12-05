@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +25,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -241,13 +244,16 @@ internal fun Peek(
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         // The face and the name, one group centred on the row, as every row of the menu under it.
+                        // At Material's minimum interactive size (48 dp) inside its clickable: the node lays out at least
+                        // that and centres the face and the name in it.
+                        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                             modifier = Modifier.fillMaxWidth().clickable {
                                 haptics.tick()
                                 onOpen()
-                            }
+                            }.minimumInteractiveComponentSize()
                         ) {
                             ContactAvatar(title, photo, 36.dp, look = look)
                             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -272,19 +278,30 @@ internal fun Peek(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                            FloatingPane(shape = ShapeDefaults.Large, modifier = Modifier.weight(1f)) {
-                                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                    if (text.isEmpty()) Text("Quick reply", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    BasicTextField(
-                                        value = text,
-                                        onValueChange = { text = it },
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = LocalContentColor.current),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        maxLines = 4,
-                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
+                            // The quick reply as the composer's field: on the page's pane shape (ShapeDefaults.ExtraLarge), at
+                            // least Material's minimum interactive size tall (LocalMinimumInteractiveComponentSize). Its words
+                            // and their hint inside BasicTextField's decorationBox over that minimum height, as OutlinedTextField
+                            // lays its decoration inside BasicTextField over defaultMinSize: the whole pane is the field, and
+                            // TalkBack's target.
+                            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/OutlinedTextField.kt#L327-L410
+                            // not ported: the label, the icons, the prefix and suffix, the supporting text, the error and
+                            // the outline of OutlinedTextFieldDefaults.DecorationBox (the hint alone, the pane is the container)
+                            FloatingPane(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.weight(1f)) {
+                                BasicTextField(
+                                    value = text,
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = LocalMinimumInteractiveComponentSize.current),
+                                    onValueChange = { text = it },
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = LocalContentColor.current),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                    maxLines = 4,
+                                    decorationBox = @Composable { innerTextField ->
+                                        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                            if (text.isEmpty()) Text("Quick reply", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            innerTextField()
+                                        }
+                                    }
+                                )
                             }
                             FloatingPane(shape = CircleShape, accent = text.isNotBlank(), onClick = {
                                 if (text.isBlank()) return@FloatingPane
@@ -296,8 +313,9 @@ internal fun Peek(
                                 haptics.done()
                                 messages.markRead(c.threadId)
                                 close()
-                            }, modifier = Modifier.size(46.dp)) {
-                                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            }, modifier = Modifier.size(52.dp)) {
+                                // The composer's Send: a round of 52 dp (Composer.kt), its icon at 24 dp.
+                                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                                     Icon(AppIcons.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary)
                                 }
                             }

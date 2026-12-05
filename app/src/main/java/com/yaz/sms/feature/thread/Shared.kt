@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -196,7 +197,12 @@ private fun Chip(label: String, chosen: Boolean, onClick: () -> Unit) {
         haptics.tick()
         onClick()
     }) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+        // At Material's minimum interactive size (48 dp): the node lays out at least that and centres the words in the
+        // pane, which takes the size it holds (ReplyChips' way).
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+        Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+        }
     }
 }
 
