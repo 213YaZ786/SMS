@@ -1,7 +1,6 @@
 package com.yaz.sms.feature.conversations
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -1318,7 +1317,12 @@ internal fun ConversationLine(
     val unread = c.unread > 0
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val sink by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "sink")
+    // The theme's springs (MotionScheme.expressive()): the press and the swipe's way back small spatial moves
+    // (fastSpatialSpec); the card leaving across its column a larger one (defaultSpatialSpec, damped enough that it
+    // never swings back into sight).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    val sink by animateFloatAsState(if (pressed) 0.97f else 1f, motion.fastSpatialSpec(), label = "sink")
 
     // Swiped either way, it follows the finger and, past a point, does
     // what Settings chose for that side (archive and delete at first).
@@ -1337,18 +1341,18 @@ internal fun ConversationLine(
                 scope.launch {
                     if (fire && (action == com.yaz.sms.core.sms.SwipeAction.DELETE || action == com.yaz.sms.core.sms.SwipeAction.ARCHIVE)) {
                         // It leaves the way it was pushed.
-                        pull.animateTo(if (pull.value < 0f) -size.width.toFloat() else size.width.toFloat(), androidx.compose.animation.core.tween(180))
+                        pull.animateTo(if (pull.value < 0f) -size.width.toFloat() else size.width.toFloat(), motion.defaultSpatialSpec())
                         onSwipe(action)
                         pull.snapTo(0f)
                     } else {
                         if (fire) onSwipe(action)
-                        pull.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 400f))
+                        pull.animateTo(0f, motion.fastSpatialSpec())
                     }
                 }
             },
             onDragCancel = {
                 armed = false
-                scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 400f)) }
+                scope.launch { pull.animateTo(0f, motion.fastSpatialSpec()) }
             },
             onHorizontalDrag = { change, dx ->
                 val beyond = kotlin.math.abs(pull.value) > reach

@@ -2,7 +2,6 @@ package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -82,7 +81,10 @@ internal fun LinkPreviewCapsule(url: String) {
                 return@AnimatedContent
             }
             val pop = remember { Animatable(0.6f) }
-            LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
+            // A capsule popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            val motion = MaterialTheme.motionScheme
+            LaunchedEffect(Unit) { pop.animateTo(1f, motion.fastSpatialSpec()) }
             FloatingPane(
                 shape = CircleShape,
                 modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp).graphicsLayer {
@@ -157,7 +159,10 @@ internal fun PlaceCard(place: com.yaz.sms.core.sms.Places.Place, subtitle: Strin
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptics = rememberHaptics()
     val drop = remember { Animatable(-14f) }
-    LaunchedEffect(Unit) { drop.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 400f)) }
+    // The pin dropping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    LaunchedEffect(Unit) { drop.animateTo(0f, motion.fastSpatialSpec()) }
     FloatingPane(
         shape = ShapeDefaults.ExtraLarge,
         modifier = Modifier.padding(top = 4.dp).widthIn(max = 300.dp),

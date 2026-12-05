@@ -1,7 +1,6 @@
 package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -82,9 +81,11 @@ fun MentionLine(
                 }
             }
             // Send later, in sight over Send as soon as there are words: the same 40 dp pane, centred over Send's 52 dp.
+            // Its pop a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec, read from the theme.
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
             AnimatedVisibility(
                 visible = laterReady,
-                enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f)) + fadeIn(),
+                enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
                 exit = scaleOut() + fadeOut()
             ) {
                 FloatingPane(shape = CircleShape, onClick = onLater, modifier = Modifier.padding(start = 8.dp, end = 6.dp).size(40.dp)) {

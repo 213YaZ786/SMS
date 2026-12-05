@@ -2,7 +2,6 @@ package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -172,10 +171,14 @@ private fun SubjectLine(subject: String, top: Dp, bottom: Dp) {
 @Composable
 private fun Words(text: AnnotatedString, blurred: Boolean, top: Dp, onLayout: (ContentAvoidingLayoutData) -> Unit) {
     val measure = measureLastLine(onLayout, extraStart = 16.dp, extraEnd = 16.dp, extraBottom = 10.dp)
+    // The fades are effects, on the theme's springs (MotionScheme.expressive()): the new words defaultEffectsSpec, the old
+    // ones leaving faster, fastEffectsSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     AnimatedContent(
         text,
         transitionSpec = {
-            fadeIn(tween(420, delayMillis = 120)) togetherWith fadeOut(tween(260))
+            fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
         },
         label = "words"
     ) { shown ->

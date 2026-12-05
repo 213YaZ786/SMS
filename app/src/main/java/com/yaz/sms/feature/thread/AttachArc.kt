@@ -2,7 +2,6 @@ package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -55,7 +54,9 @@ private val ButtonSize = 52.dp
 fun AttachArc(open: Boolean, onOpen: (Boolean) -> Unit, drops: List<Drop> = Drop.entries.filter { it != Drop.POLL && it != Drop.LIVE }, onPick: (Drop) -> Unit) {
     val haptics = rememberHaptics()
     val density = LocalDensity.current
-    val turn by animateFloatAsState(if (open) 45f else 0f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "turn")
+    // The + turning, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec, read from the theme.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val turn by animateFloatAsState(if (open) 45f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "turn")
 
     Box {
         // A tap opens the panel of tiles above the message bar, a tap again closes it.
@@ -110,9 +111,12 @@ fun AttachTiles(drops: List<Drop>, onPick: (Drop) -> Unit) {
 @Composable
 private fun Tile(drop: Drop, order: Int, modifier: Modifier, onClick: () -> Unit) {
     val pop = remember { Animatable(0f) }
+    // A tile popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     LaunchedEffect(Unit) {
         delay(35L * order)
-        pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
+        pop.animateTo(1f, motion.fastSpatialSpec())
     }
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = Alignment.CenterHorizontally,

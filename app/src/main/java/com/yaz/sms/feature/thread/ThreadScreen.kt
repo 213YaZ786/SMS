@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import android.content.ClipData
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.offset
@@ -1267,7 +1266,10 @@ private fun ThreadContent(
                     )
                     // A message deleted, here or for everyone, fades away as the others close up.
                     is Row.Bubble -> {
-                    val wash by animateFloatAsState(if (lit == row.message.uid) 1f else 0f, androidx.compose.animation.core.tween(500), label = "lit")
+                    // The wash, the fade in and the fade out are effects (colour, alpha): MotionScheme.expressive()'s
+                    // defaultEffectsSpec, read from the theme.
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                    val wash by animateFloatAsState(if (lit == row.message.uid) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lit")
                     val rich = chat.refOf(row.message.mms, row.message.id).also { refs.size }
                     // Its place in its run of messages; one with reactions (a poll's votes aside) ends the run.
                     val cluster = (clusters[row.message.uid] ?: Cluster.SINGLE).endedBy(
@@ -1275,10 +1277,10 @@ private fun ThreadContent(
                     )
                     Box(
                         // No entrance for the rows a conversation opens with (fadeInSpec null until it has been
-                        // read); a message added after that fades in (LazyItemScope.animateItem, the default spring).
+                        // read); a message added after that fades in (LazyItemScope.animateItem, the theme's effects spring).
                         Modifier.fillMaxWidth().animateItem(
-                            fadeInSpec = if (read) spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow) else null,
-                            fadeOutSpec = androidx.compose.animation.core.tween(450)
+                            fadeInSpec = if (read) MaterialTheme.motionScheme.defaultEffectsSpec<Float>() else null,
+                            fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec()
                         )
                             .padding(top = cluster.top, bottom = cluster.bottom)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f * wash), ShapeDefaults.Large)
@@ -1845,7 +1847,11 @@ private fun Bubble(
     }
     // A message that just came in drops into place, a ring of glass spreading from it.
     val drop = remember { Animatable(if (fresh) 0f else 1f) }
-    LaunchedEffect(fresh) { if (fresh) drop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 320f)) }
+    // The theme's springs (MotionScheme.expressive()): the bubble's drop a spatial move of a part of the screen
+    // (defaultSpatialSpec), the swipe's way back a small one (fastSpatialSpec).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    LaunchedEffect(fresh) { if (fresh) drop.animateTo(1f, motion.defaultSpatialSpec()) }
     val ringColor = MaterialTheme.colorScheme.primary
     // The pictures and films go in the bubble with the words and the time, as Element X's event row holds
     // its media and caption (https://github.com/element-hq/element-x-android, TimelineItemEventRow.kt); sounds,
@@ -1991,6 +1997,9 @@ private fun Bubble(
             val e = bubbleEffect ?: return@LaunchedEffect
             if (replays == 0 && fx.value >= 1f) return@LaunchedEffect
             fx.snapTo(0f)
+            // Kept on its own linear time, not on the theme's springs (MotionScheme.kt#expressive): playBubbleEffect reads
+            // fx as the clock of a scripted sequence (the drop, the bounce, the shake), which a spring would warp.
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
             fx.animateTo(1f, androidx.compose.animation.core.tween(if (e == com.yaz.sms.core.sms.Effects.Effect.GENTLE) 1700 else 950, easing = androidx.compose.animation.core.LinearEasing))
         }
         LaunchedEffect(fx.value >= 0.35f) { if (bubbleEffect == com.yaz.sms.core.sms.Effects.Effect.SLAM && fx.value in 0.35f..0.5f) haptics.firm() }
@@ -2013,12 +2022,12 @@ private fun Bubble(
                             if (armed) onQuote()
                             armed = false
                             started = false
-                            scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 420f)) }
+                            scope.launch { pull.animateTo(0f, motion.fastSpatialSpec()) }
                         },
                         onDragCancel = {
                             armed = false
                             started = false
-                            scope.launch { pull.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 420f)) }
+                            scope.launch { pull.animateTo(0f, motion.fastSpatialSpec()) }
                         },
                         onHorizontalDrag = { change, dx ->
                             if (!started) {
@@ -2681,9 +2690,14 @@ internal fun LinkAsk(url: String, verdict: com.yaz.sms.core.link.LinkCheck.Verdi
 @Composable
 private fun PendingBubble(p: com.yaz.sms.core.sms.PendingSends.Waiting, modifier: Modifier, onCancel: () -> Unit) {
     val flight = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { flight.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f)) }
+    // The flight from the field a spatial move of a part of the screen, on the theme's spring (MotionScheme.expressive()'s
+    // defaultSpatialSpec).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    LaunchedEffect(Unit) { flight.animateTo(1f, motion.defaultSpatialSpec()) }
     // The ring starts where the countdown is: full for a message just written, shorter for one come back to.
     val ring = remember { Animatable(if (p.undo) p.remaining() / (p.seconds * 1000f).coerceAtLeast(1f) else 0f) }
+    // A countdown: the ring keeps the seconds left, linear, never a spring (MotionScheme.kt#expressive, cited above).
     LaunchedEffect(Unit) { if (p.undo) ring.animateTo(0f, androidx.compose.animation.core.tween(p.remaining().toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
     val accent = MaterialTheme.colorScheme.primary
     Column(horizontalAlignment = Alignment.End, modifier = modifier.fillMaxWidth()) {
@@ -2739,11 +2753,14 @@ private fun ReplyChips(replies: List<String>, onPick: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
         ) {
+            // Each chip pops in as a small component, on the theme's spring (MotionScheme.expressive()'s fastSpatialSpec).
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            val motion = MaterialTheme.motionScheme
             shown.forEachIndexed { i, reply ->
                 val pop = remember(reply) { Animatable(0f) }
                 LaunchedEffect(reply) {
                     kotlinx.coroutines.delay(70L * i)
-                    pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f))
+                    pop.animateTo(1f, motion.fastSpatialSpec())
                 }
                 FloatingPane(
                     shape = CircleShape,

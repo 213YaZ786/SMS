@@ -1,14 +1,13 @@
 package com.yaz.sms.feature.thread
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -47,12 +46,16 @@ fun GlassCallButton(icon: ImageVector, label: String, color: Color, onTap: () ->
     val scope = rememberCoroutineScope()
     val swell = remember { Animatable(1f) }
     val ring = remember { Animatable(0f) }
+    // The theme's springs (MaterialTheme.motionScheme, MotionScheme.expressive()): the swell a small component's spatial
+    // move (fastSpatialSpec), the ring that fades as it leaves an effect (slowEffectsSpec, no overshoot).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     fun act(then: () -> Unit) {
         haptics.firm()
-        scope.launch { ring.snapTo(0f); ring.animateTo(1f, tween(520)) }
+        scope.launch { ring.snapTo(0f); ring.animateTo(1f, motion.slowEffectsSpec()) }
         scope.launch {
-            swell.animateTo(1.14f, tween(90))
-            swell.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 700f))
+            swell.animateTo(1.14f, motion.fastSpatialSpec())
+            swell.animateTo(1f, motion.fastSpatialSpec())
             then()
         }
     }
@@ -66,13 +69,9 @@ fun GlassCallButton(icon: ImageVector, label: String, color: Color, onTap: () ->
             }
             .graphicsLayer { scaleX = swell.value; scaleY = swell.value }
             .clip(CircleShape)
-            // Coloured glass: its colour through it, light caught on top, a soft rim.
+            // Coloured glass: its colour through it, inside the shape, no rim or shine (Suite U19).
             .drawBehind {
                 drawCircle(Brush.verticalGradient(listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.80f))))
-                drawCircle(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f), 0.5f to Color.Transparent))
-                listOf(1f to 0.30f, 3f to 0.12f).forEach { (w, a) ->
-                    drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = a), Color.Transparent)), size.minDimension / 2 - (w / 2).dp.toPx(), style = Stroke(w.dp.toPx()))
-                }
             }
             .combinedClickable(
                 onClickLabel = label,
@@ -149,9 +148,12 @@ private class Reach(val icon: ImageVector, val label: String, val onTap: () -> U
 @Composable
 private fun Drop(order: Int, content: @Composable () -> Unit) {
     val fall = remember { Animatable(0f) }
+    // A small component's spatial move on the theme's spring (MotionScheme.expressive()'s fastSpatialSpec).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     androidx.compose.runtime.LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(order * 45L)
-        fall.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 420f))
+        fall.animateTo(1f, motion.fastSpatialSpec())
     }
     Box(Modifier.graphicsLayer {
         val p = fall.value

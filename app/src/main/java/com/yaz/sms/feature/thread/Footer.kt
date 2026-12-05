@@ -2,7 +2,6 @@ package com.yaz.sms.feature.thread
 
 import android.text.TextDirectionHeuristics
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,7 +144,10 @@ internal fun MessageFooter(
             val failed = delivery == Delivery.Failed
             // Read draws itself, stroke by stroke, the moment it comes.
             val draw = remember { Animatable(if (read) 1f else 0f) }
-            LaunchedEffect(read) { if (read) draw.animateTo(1f, tween(520)) }
+            // A reveal inside the icon's bounds, an effect: MotionScheme.expressive()'s slowEffectsSpec, read from the theme.
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            val motion = MaterialTheme.motionScheme
+            LaunchedEffect(read) { if (read) draw.animateTo(1f, motion.slowEffectsSpec()) }
             Box(Modifier.widthIn(min = TickReserved), contentAlignment = Alignment.CenterEnd) {
                 Icon(
                     when (delivery) {

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,12 +31,13 @@ import androidx.compose.ui.unit.dp
 fun ZoneSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
-    color: Color = MaterialTheme.colorScheme.zone,
+    /** The zone's fill without glass; unspecified, [accent] picks primaryContainer, else the zone tone. */
+    color: Color = Color.Unspecified,
     border: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
-    /** A chosen option: in glass, a wash of the accent over the glass, as [color] gives without glass. */
+    /** A chosen option: in glass, a wash of the accent over the glass; without glass, primaryContainer. */
     accent: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -45,14 +47,20 @@ fun ZoneSurface(
         accent -> modifier.glassZone(shape, glass).background(glass.accentTint, shape)
         else -> modifier.glassZone(shape, glass)
     }
-    val fill = if (glass == null) color else Color.Transparent
+    // Without glass a chosen zone takes Material's container pair: primaryContainer, its content onPrimaryContainer, as
+    // ColorScheme.contentColorFor pairs them (primaryContainer -> onPrimaryContainer); a colour the caller gives is kept.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/ColorScheme.kt#contentColorFor
+    val backgroundColor = color.takeOrElse {
+        if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.zone
+    }
+    val fill = if (glass == null) backgroundColor else Color.Transparent
     val edge = if (glass == null) border else null
     val tonal = if (glass == null) tonalElevation else 0.dp
     val shadow = if (glass == null) shadowElevation else 0.dp
     // A transparent fill has no text colour of its own, and Material would
     // fall back to black: the glass carries the page's text colour instead.
     val text = when {
-        glass == null -> contentColorFor(color)
+        glass == null -> contentColorFor(backgroundColor)
         accent -> readableOn(
             androidx.compose.ui.graphics.Color(androidx.core.graphics.ColorUtils.compositeColors(glass.accentTint.toArgb(), glass.ground.toArgb())),
             MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onPrimaryContainer

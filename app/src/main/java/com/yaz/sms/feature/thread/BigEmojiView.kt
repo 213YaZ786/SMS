@@ -72,6 +72,9 @@ internal fun BigEmojiRow(emoji: List<String>, play: Int, modifier: Modifier = Mo
     LaunchedEffect(play) {
         if (play == 0) return@LaunchedEffect
         glow.snapTo(0f)
+        // Kept on its own linear time, not on the theme's springs (MotionScheme.kt#expressive): the glow is a clock,
+        // sin(k * PI) rising and falling while the emoji play, which a spring would cut short.
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
         glow.animateTo(1f, tween(1900, easing = LinearEasing))
     }
     val accent = MaterialTheme.colorScheme.primary
@@ -133,6 +136,8 @@ private fun OneEmoji(emoji: String, side: Dp, play: Int, after: Long) {
         if (play == 0) return@LaunchedEffect
         delay(after)
         k.snapTo(0f)
+        // Kept on its own linear time (MotionScheme.kt#expressive, cited above): k is the clock of a damped sway, the
+        // bounce drawn from it below, which a spring would warp.
         launch { k.animateTo(1f, tween(900, easing = LinearEasing)) }
     }
     Glyph(emoji, side, Modifier.graphicsLayer {

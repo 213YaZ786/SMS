@@ -18,7 +18,6 @@ import android.telephony.SubscriptionManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -510,7 +509,9 @@ fun Composer(
     // nothing is counted over a group MMS or the encrypted chat.
     val length = remember(text, attachments, plainSms) { if (!plainSms || text.isBlank() || attachments.isNotEmpty()) null else SmsMessage.calculateLength(text, false) }
     val canSend = text.isNotBlank() || attachments.isNotEmpty()
-    val lift by animateFloatAsState(if (canSend) 1f else 0.86f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "send")
+    // Send growing, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec, read from the theme.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val lift by animateFloatAsState(if (canSend) 1f else 0.86f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "send")
 
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
         // Shown once the message is more than one SMS, or nearly so.
@@ -1052,8 +1053,11 @@ private fun PressedIconTap(
 ) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val dim by animateFloatAsState(if (pressed) 0.4f else 1f, spring(dampingRatio = 0.45f, stiffness = 700f), label = "dim")
-    val sink by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.45f, stiffness = 700f), label = "sink")
+    // The theme's springs (MotionScheme.expressive()): the dim an effect (fastEffectsSpec), the sink a small spatial move
+    // (fastSpatialSpec).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val dim by animateFloatAsState(if (pressed) 0.4f else 1f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "dim")
+    val sink by animateFloatAsState(if (pressed) 0.88f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sink")
     Box(
         modifier.size(40.dp).clickable(
             interactionSource = source,

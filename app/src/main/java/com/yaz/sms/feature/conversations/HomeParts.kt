@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -70,11 +69,15 @@ internal fun CodeChip(c: Conversation, code: String, from: String?) {
     var copied by remember(code) { mutableStateOf(false) }
     // A new code unfolds from the top with a tick.
     val unfold = remember(code) { androidx.compose.animation.core.Animatable(0f) }
+    // The theme's springs (MotionScheme.expressive()): the chip unfolding a spatial move of a part of the screen
+    // (defaultSpatialSpec), the copied pop a small one (fastSpatialSpec).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     androidx.compose.runtime.LaunchedEffect(code) {
         haptics.tick()
-        unfold.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f))
+        unfold.animateTo(1f, motion.defaultSpatialSpec())
     }
-    val pop by animateFloatAsState(if (copied) 1.04f else 1f, spring(dampingRatio = 0.4f, stiffness = 600f), label = "pop")
+    val pop by animateFloatAsState(if (copied) 1.04f else 1f, motion.fastSpatialSpec(), label = "pop")
     // Corners from Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
     val shape = ShapeDefaults.ExtraLarge
     ZoneSurface(
@@ -130,7 +133,9 @@ internal fun ServicesStack(services: List<Conversation>, open: Boolean, onToggle
     val haptics = rememberHaptics()
     val unread = services.sumOf { it.unread }
     val newest = services.maxByOrNull { it.date }
-    val spread by animateFloatAsState(if (open) 0f else 1f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "spread")
+    // The stack opening, a spatial move of a part of the screen: MotionScheme.expressive()'s defaultSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val spread by animateFloatAsState(if (open) 0f else 1f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spread")
     Box(Modifier.widthIn(max = LINE_WIDTH).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
         // The panes underneath, seen only while folded.
         for (k in 2 downTo 1) {
@@ -237,7 +242,9 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
     val haptics = rememberHaptics()
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val sink by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.45f, stiffness = 700f), label = "sink")
+    // The press, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val sink by animateFloatAsState(if (pressed) 0.92f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sink")
     val unread = c.unread > 0
     val last = if (unread && !c.fromMe) com.yaz.sms.core.sms.Markup.plain(com.yaz.sms.core.sms.Effects.plain(com.yaz.sms.core.sms.SmsReactions.plain(c.snippet))).trim() else ""
     Column(
@@ -320,12 +327,15 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
 /** The digits roll up into place one after the other, as Dialer's timer does. */
 @Composable
 private fun RollingCode(text: String) {
+    // Each digit a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     Row {
         text.forEachIndexed { i, c ->
             val roll = remember(text) { androidx.compose.animation.core.Animatable(0f) }
             androidx.compose.runtime.LaunchedEffect(text) {
                 kotlinx.coroutines.delay(i * 45L)
-                roll.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f))
+                roll.animateTo(1f, motion.fastSpatialSpec())
             }
             Text(
                 c.toString(),

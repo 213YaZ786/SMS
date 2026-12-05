@@ -428,6 +428,9 @@ fun EffectSheet(carried: Boolean, words: String, canSend: Boolean, onLater: (() 
     LaunchedEffect(replays) {
         val e = bubbleEffect ?: return@LaunchedEffect
         fx.snapTo(0f)
+        // Kept on its own linear time, not on the theme's springs (MotionScheme.kt#expressive): playBubbleEffect reads
+        // fx as the clock of a scripted sequence (the drop, the bounce, the shake), which a spring would warp.
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
         fx.animateTo(1f, tween(if (e == com.yaz.sms.core.sms.Effects.Effect.GENTLE) 1700 else 950, easing = LinearEasing))
     }
     LaunchedEffect(fx.value >= 0.35f) { if (bubbleEffect == com.yaz.sms.core.sms.Effects.Effect.SLAM && fx.value in 0.35f..0.5f) haptics.firm() }

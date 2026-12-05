@@ -7,8 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -205,7 +203,10 @@ private suspend fun photoLight(context: Context, uri: Uri, save: java.io.File): 
 @Composable
 internal fun PictureGround(picture: androidx.compose.ui.graphics.ImageBitmap, veil: Color) {
     val show = remember { Animatable(0f) }
-    LaunchedEffect(picture) { show.animateTo(1f, tween(500)) }
+    // The photo fading in over the whole screen, an effect: MotionScheme.expressive()'s slowEffectsSpec, read from the theme.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
+    LaunchedEffect(picture) { show.animateTo(1f, motion.slowEffectsSpec()) }
     androidx.compose.foundation.Image(
         picture,
         contentDescription = null,
@@ -298,9 +299,12 @@ private class SceneChoice(val look: GlassLook?, val label: String, val chosen: B
 @Composable
 private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, order: Int, icon: Boolean, doodles: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val pop = remember { Animatable(0f) }
+    // A tile popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     LaunchedEffect(Unit) {
         delay(order * 30L)
-        pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 420f))
+        pop.animateTo(1f, motion.fastSpatialSpec())
     }
     val accent = MaterialTheme.colorScheme.primary
     val bubble = if (look?.dark ?: false) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
@@ -347,11 +351,14 @@ private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, order: I
 internal fun SceneWash(look: GlassLook?) {
     val wash = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(look) }
+    // A wash over the whole screen, an effect: MotionScheme.expressive()'s slowEffectsSpec, read from the theme.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = MaterialTheme.motionScheme
     LaunchedEffect(look) {
         if (look == null || shown == null || look === shown) { shown = look; return@LaunchedEffect }
         shown = look
         wash.snapTo(0.55f)
-        wash.animateTo(0f, tween(650))
+        wash.animateTo(0f, motion.slowEffectsSpec())
     }
     val ground = look?.ground ?: return
     if (wash.value > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(ground.copy(alpha = wash.value)) })

@@ -56,6 +56,9 @@ fun LoadingMark(
     val tint = remember(accent) { ColorFilter.tint(accent, BlendMode.Modulate) }
 
     val transition = rememberInfiniteTransition(label = "typing")
+    // A loop keeps its own linear time (LOOP_MILLIS), not the theme's springs (MotionScheme.kt#expressive): a spring
+    // settles and stops, the loop runs on as its clock.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
     val clock by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
