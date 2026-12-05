@@ -22,7 +22,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -162,15 +161,11 @@ class ListTopScreenshotTest : ScreenshotBase() {
         compose.waitForIdle()
     }
 
-    // A finger's swipe up the list: the list goes down, the top slides away with it. The list is the node a lazy list
-    // marks with ScrollToIndex: the frame's top also scrolls the list (FloatingFrame's `scroll`) and comes first. The
-    // list is first moved one card down by its own ScrollToIndex action: from the very top, TabFrame's reset (the top
-    // put back while the list cannot scroll back) undoes each step of the drag, and the list stays where it is.
+    // A finger's swipe up the list from its very top: the list goes down, the top slides away with it. The list is the
+    // node a lazy list marks with ScrollToIndex: the frame's top also scrolls the list (FloatingFrame's `scroll`) and
+    // comes first.
     private fun goDown() {
-        val list = compose.onAllNodes(hasScrollToIndexAction()).onFirst()
-        list.performScrollToIndex(1)
-        compose.waitForIdle()
-        list.performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.3f) }
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.3f) }
         compose.waitForIdle()
     }
 

@@ -68,10 +68,16 @@ fun TabFrame(
     )
     // The limit is the top's own height with the status bar, as the bar itself would measure it.
     SideEffect { if (headerPx.intValue > 0) state.heightOffsetLimit = -(headerPx.intValue + statusPx).toFloat() }
-    // At the list's top, or while pinned, the top is always there (a jump back to the top, a search closed).
+    // At the list's top once it has stopped, or while pinned, the top is always there (a jump back to the top, a search
+    // closed, a short drag at the top released). During a drag or a fling EnterAlwaysScrollBehavior's onPreScroll decides
+    // alone (it slides the top away before the list moves: a reset then undid each step of a drag from the top).
+    // ScrollableState.isScrollInProgress, by gesture, fling or program:
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/gestures/ScrollableState.kt#isScrollInProgress
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#EnterAlwaysScrollBehavior
     LaunchedEffect(scroll, pinTop) {
-        snapshotFlow { (pinTop || scroll?.canScrollBackward == false) && state.heightOffset != 0f }
-            .collect { if (it) state.heightOffset = 0f }
+        snapshotFlow {
+            (pinTop || (scroll != null && !scroll.isScrollInProgress && !scroll.canScrollBackward)) && state.heightOffset != 0f
+        }.collect { if (it) state.heightOffset = 0f }
     }
     // The soft edge under the top goes with it once more than half of it has left.
     val shown by remember { derivedStateOf { state.heightOffset > state.heightOffsetLimit / 2f } }
