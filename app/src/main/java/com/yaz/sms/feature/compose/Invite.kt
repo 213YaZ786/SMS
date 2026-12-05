@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,12 +79,12 @@ fun InviteDialog(onDismiss: () -> Unit, onJoined: (String) -> Unit) {
     fun join(text: String) {
         if (!chat.enabled) {
             haptics.reject()
-            problem = "The encrypted chat is off. Turn it on in Settings."
+            problem = "Encrypted chat is off"
             return
         }
         if (!looksLikeInvite(text) || Hello.fromLink(text.trim(), ByteArray(Hello.NONCE_BYTES)) == null) {
             haptics.reject()
-            problem = "This is not a valid invite link."
+            problem = "Not an invite link"
             return
         }
         joining = true
@@ -100,14 +99,58 @@ fun InviteDialog(onDismiss: () -> Unit, onJoined: (String) -> Unit) {
             } else {
                 haptics.reject()
                 problem = when {
-                    !reached -> "Could not reach the chat."
-                    !chat.ready.value -> "The chat is not running. Check that the phone is online, then try again."
-                    else -> "Could not join this invite."
+                    !reached -> "Could not reach the chat"
+                    !chat.ready.value -> "The chat is not running"
+                    else -> "Could not join"
                 }
             }
         }
     }
 
+    InviteCodeDialog(
+        code = code,
+        link = link,
+        joining = joining,
+        problem = problem,
+        onShare = share@{
+            val text = link ?: return@share
+            haptics.tick()
+            context.startActivity(
+                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share your link")
+            )
+        },
+        onPaste = {
+            val pasted = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+            if (pasted.isBlank()) {
+                haptics.reject()
+                problem = "Copy their link first"
+            } else join(pasted)
+        },
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * The user's code and link, laid as Frontr's dialogs (the user, 2026-12-02): the title names it, one short line above
+ * the data (the code), the two ways to share, the state of a join in a few words, and Done alone, nothing being
+ * pending, as RefreshDialog closes. Moved out of InviteDialog so that a picture draws it, as DeleteFolderDialog was
+ * moved out of FoldersScreen.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+ * not ported: DeleteFolderDialog (its frame is taken; a folder's name and count are its own)
+ * not ported: RefreshDialog (its frame and Done are taken; its slider is its own)
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun InviteCodeDialog(
+    code: ImageBitmap?,
+    link: String?,
+    joining: Boolean,
+    problem: String?,
+    onShare: () -> Unit,
+    onPaste: () -> Unit,
+    onDismiss: () -> Unit
+) {
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         // The code is not for a screenshot, a recording or another app's overlay.
@@ -119,12 +162,8 @@ fun InviteDialog(onDismiss: () -> Unit, onJoined: (String) -> Unit) {
             ScreenGuard()
             // The code reaches only an accessibility tool (TalkBack), as Compose's createNodeInfo gives sensitive data.
             Column(Modifier.isSensitiveData(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "They scan your code with their phone's camera, or open your link: an encrypted chat starts, no number given on either side.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-                // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
+                Text("Scan to chat, no number given", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                // Material 3's shape scale by role: ExtraLarge for a pane on the page.
                 Box(
                     Modifier.size(220.dp).clip(ShapeDefaults.ExtraLarge).background(Color.White).padding(12.dp),
                     contentAlignment = Alignment.Center
@@ -133,30 +172,21 @@ fun InviteDialog(onDismiss: () -> Unit, onJoined: (String) -> Unit) {
                     if (bitmap != null) Image(bitmap, contentDescription = "Your code", filterQuality = FilterQuality.None, modifier = Modifier.size(196.dp))
                     else if (link == null) CircularProgressIndicator()
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BoldButton(filled = true, onClick = {
-                        val text = link ?: return@BoldButton
-                        haptics.tick()
-                        context.startActivity(
-                            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share your link")
-                        )
-                    }) { Text("Share my link") }
-                    BoldButton(filled = false, onClick = {
-                        val pasted = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                        if (pasted.isBlank()) {
-                            haptics.reject()
-                            problem = "No invite link was found. Copy theirs first, or scan their code with your camera."
-                        } else join(pasted)
-                    }) { Text("Paste theirs") }
+                // The two buttons wrap under each other at 200 % text or a narrow window (Compose's FlowRow).
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BoldButton(filled = true, onClick = onShare) { Text("Share my link") }
+                    BoldButton(filled = false, onClick = onPaste) { Text("Paste theirs") }
                 }
                 when {
-                    joining -> Text("Joining…", style = MaterialTheme.typography.bodySmall)
-                    problem != null -> Text(problem.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                    else -> Text("Their code: scan it with your camera, it opens SMS.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    joining -> Text("Joining…", style = MaterialTheme.typography.bodyMedium)
+                    problem != null -> Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
             }
         },
-        confirmButton = { BoldButton(filled = true, onClick = onDismiss) { Text("Close") } }
+        confirmButton = { QuietButton(onClick = onDismiss) { Text("Done") } }
     )
 }
 
@@ -169,8 +199,8 @@ fun looksLikeInvite(text: String): Boolean {
     return t.length in 20..2000 && t.none(Char::isWhitespace) && t.startsWith("https://i.delta.chat/#")
 }
 
-/** A QR code of [text], one pixel per module, black on white. */
-private fun qr(text: String): ImageBitmap? = runCatching {
+/** A QR code of [text], one pixel per module, black on white. Internal so that a picture draws the real code. */
+internal fun qr(text: String): ImageBitmap? = runCatching {
     val matrix = QRCodeWriter().encode(
         text, BarcodeFormat.QR_CODE, 0, 0,
         mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to 1)
@@ -192,50 +222,66 @@ fun JoinQuestion(link: String, onDismiss: () -> Unit, onJoined: (String) -> Unit
     val scope = rememberCoroutineScope()
     var joining by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    JoinQuestionDialog(
+        joining = joining,
+        problem = problem,
+        onStart = start@{
+            // The same reasons told apart as InviteDialog.join, from RichChat.joinByLink's order of checks.
+            if (!chat.enabled) {
+                haptics.reject()
+                problem = "Encrypted chat is off"
+                return@start
+            }
+            if (Hello.fromLink(link.trim(), ByteArray(Hello.NONCE_BYTES)) == null) {
+                haptics.reject()
+                problem = "Not an invite link"
+                return@start
+            }
+            joining = true
+            problem = null
+            scope.launch {
+                var reached = false
+                val address = withTimeoutOrNull(JOIN_WAIT) { chat.joinByLink(link).also { reached = true } }
+                joining = false
+                if (address != null) {
+                    haptics.done()
+                    onJoined(address)
+                } else {
+                    haptics.reject()
+                    problem = when {
+                        !reached -> "Could not reach the chat"
+                        !chat.ready.value -> "The chat is not running"
+                        else -> "Could not join"
+                    }
+                }
+            }
+        },
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * An invite from outside, joined only on a yes: laid as Frontr's DeleteFolderDialog (a title that asks, one short line,
+ * the action and Cancel), the line taken by what went wrong when a join fails. Its window drops touches while another
+ * app's window covers it (refuseObscuredTaps). Moved out of JoinQuestion so that a picture draws it.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * not ported: DeleteFolderDialog (its frame is taken; a folder's name and count are its own)
+ */
+@Composable
+internal fun JoinQuestionDialog(joining: Boolean, problem: String?, onStart: () -> Unit, onDismiss: () -> Unit) {
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
+        refuseObscuredTaps = true,
         icon = { Icon(AppIcons.Lock, null) },
         title = { Text("Start an encrypted chat?") },
         text = {
             Text(
-                problem ?: "With the person who gave this code or link. No number is given on either side.",
+                problem ?: "No number given on either side",
+                color = if (problem != null) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
                 textAlign = TextAlign.Center
             )
         },
-        confirmButton = {
-            BoldButton(filled = true, enabled = !joining, onClick = {
-                // The same reasons told apart as InviteDialog.join, from RichChat.joinByLink's order of checks:
-                // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/core/chat/RichChat.kt#joinByLink
-                if (!chat.enabled) {
-                    haptics.reject()
-                    problem = "The encrypted chat is off. Turn it on in Settings."
-                    return@BoldButton
-                }
-                if (Hello.fromLink(link.trim(), ByteArray(Hello.NONCE_BYTES)) == null) {
-                    haptics.reject()
-                    problem = "This is not a valid invite link."
-                    return@BoldButton
-                }
-                joining = true
-                problem = null
-                scope.launch {
-                    var reached = false
-                    val address = withTimeoutOrNull(JOIN_WAIT) { chat.joinByLink(link).also { reached = true } }
-                    joining = false
-                    if (address != null) {
-                        haptics.done()
-                        onJoined(address)
-                    } else {
-                        haptics.reject()
-                        problem = when {
-                            !reached -> "Could not reach the chat."
-                            !chat.ready.value -> "The chat is not running. Check that the phone is online, then try again."
-                            else -> "Could not join this invite."
-                        }
-                    }
-                }
-            }) { Text(if (joining) "Joining…" else "Start") }
-        },
-        dismissButton = { QuietButton(onClick = onDismiss) { Text("Not now") } }
+        confirmButton = { BoldButton(filled = true, enabled = !joining, onClick = onStart) { Text(if (joining) "Joining…" else "Start") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

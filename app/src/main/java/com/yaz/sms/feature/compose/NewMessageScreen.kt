@@ -162,7 +162,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                         runCatching { Telephony.Threads.getOrCreateThreadId(context, participants.toSet()) }.getOrNull()
                     }
                     if (threadId == null && oneEach) {
-                        say("Could not start the group. Try again.")
+                        say("Could not start the group")
                         mMonitor = null
                         return@launch
                     }

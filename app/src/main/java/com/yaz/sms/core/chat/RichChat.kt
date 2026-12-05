@@ -723,13 +723,15 @@ class RichChat(private val context: Context, private val scope: CoroutineScope, 
 
     /**
      * An error the user is told of, only while SMS is on screen (Delta Chat shows the toast only when its
-     * ForegroundDetector says the app is in the foreground). The engine's own text is never shown.
+     * ForegroundDetector says the app is in the foreground). The engine's own text is never shown: the words are ours,
+     * as Delta Chat's are its own string (R.string.group_self_not_in_group), one short line.
      * https://github.com/deltachat/deltachat-android/blob/main/src/main/java/org/thoughtcrime/securesms/connect/DcEventCenter.java#handleError
+     * (its string argument, the engine's text, is only logged there: not taken, it may carry addresses)
      */
-    private fun handleError(event: String, string: String) {
+    private fun handleError(event: String) {
         var toastString: String? = null
         if (event == "ErrorSelfNotInGroup") {
-            toastString = string
+            toastString = "You are no longer in this group"
         }
         if (toastString != null && ChatLife.isShown) {
             val shown: String = toastString
@@ -877,7 +879,7 @@ class RichChat(private val context: Context, private val scope: CoroutineScope, 
             // DC_EVENT_ERROR_SELF_NOT_IN_GROUP: DcEventCenter.handleError tells the user, who is then no longer in
             // the group (the groups are read again, so the conversation stops sending).
             "ErrorSelfNotInGroup" -> {
-                handleError(event.kind, "You are not a member of this group any more.")
+                handleError(event.kind)
                 _groups.value.values.forEach { syncGroup(it) }
             }
             // Events were pushed out of a queue: the fresh messages are read again from the engine's database.

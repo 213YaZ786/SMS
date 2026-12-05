@@ -252,7 +252,7 @@ fun Composer(
                     continue
                 }
                 if (attachment.contentType == "image/gif" && getContentSize(context, contentUri) > maxMessageSize) {
-                    showToastAtBottom("This GIF is too large, it will go as a still picture")
+                    showToastAtBottom("GIF too large, it goes as a still picture")
                 }
             }
             mAttachments.add(attachment)
@@ -325,7 +325,7 @@ fun Composer(
     val askPlace = com.yaz.sms.ui.component.rememberPermissionAsk(
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
         title = "Location is off",
-        message = "To share a place, allow location for SMS in the app's settings.",
+        message = "To share a place",
         onRefused = { haptics.reject() }
     ) { placeHere() }
     // The live location's durations; the location permission is asked first, as for a place (HereNow).
@@ -342,7 +342,7 @@ fun Composer(
     val askLive = com.yaz.sms.ui.component.rememberPermissionAsk(
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
         title = "Location is off",
-        message = "To share your live location, allow location for SMS in the app's settings.",
+        message = "To share your live location",
         onRefused = { haptics.reject() }
     ) { chooseLive() }
     var arcOpen by remember { mutableStateOf(false) }
@@ -357,7 +357,7 @@ fun Composer(
     val askMic = com.yaz.sms.ui.component.rememberPermissionAsk(
         arrayOf(Manifest.permission.RECORD_AUDIO),
         title = "Microphone is off",
-        message = "To record a voice message, allow the microphone for SMS in the app's settings.",
+        message = "To record a voice message",
         onRefused = { haptics.reject() }
     ) { }
     // The voice message: Voice.kt's delegate holds the take, and this handler is what the finger on the mic calls, as
@@ -501,7 +501,7 @@ fun Composer(
     val askCamera = com.yaz.sms.ui.component.rememberPermissionAsk(
         arrayOf(Manifest.permission.CAMERA),
         title = "Camera is off",
-        message = "To take a photo, allow the camera for SMS in the app's settings.",
+        message = "To take a photo",
         onRefused = { haptics.reject() }
     ) { takePhoto() }
     val veil by animateFloatAsState(if (arcOpen) 0.35f else 1f, label = "veil")

@@ -840,71 +840,56 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
 
     if (confirmTrashMany) {
         val taken = picked.orEmpty()
-        com.yaz.sms.ui.component.ZoneAlertDialog(
-            onDismissRequest = { confirmTrashMany = false },
-            title = { Text(if (taken.size == 1) "Move this conversation to Trash?" else "Move ${taken.size} conversations to Trash?") },
-            text = { Text("They are kept 30 days.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    confirmTrashMany = false
-                    rememberedHaptics.done()
-                    onActionBarTrash(all.filter { it.threadId in taken })
-                    picked = null
-                }) { Text("Move to trash") }
+        TrashDialog(
+            count = taken.size,
+            onDelete = {
+                confirmTrashMany = false
+                rememberedHaptics.done()
+                onActionBarTrash(all.filter { it.threadId in taken })
+                picked = null
             },
-            dismissButton = { QuietButton(onClick = { confirmTrashMany = false }) { Text("Cancel") } }
+            onDismiss = { confirmTrashMany = false }
         )
     }
     // Deleting for good asks first (Google Messages), one conversation, several, or all of the Trash.
     forever?.let { threads ->
         val close = { forever = null; emptying = false }
-        com.yaz.sms.ui.component.ZoneAlertDialog(
-            onDismissRequest = close,
-            title = { Text(if (emptying) "Empty Trash?" else if (threads.size == 1) "Delete this conversation forever?" else "Delete ${threads.size} conversations forever?") },
-            text = { Text("All their messages are deleted from this phone.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    close()
-                    rememberedHaptics.firm()
-                    deleteForever(threads)
-                    picked = null
-                }) { Text(if (emptying) "Empty trash" else "Delete forever") }
+        DeleteForeverDialog(
+            count = threads.size,
+            emptying = emptying,
+            onDelete = {
+                close()
+                rememberedHaptics.firm()
+                deleteForever(threads)
+                picked = null
             },
-            dismissButton = { QuietButton(onClick = close) { Text("Cancel") } }
+            onDismiss = close
         )
     }
     // A trashed conversation is restored before it is read.
     restoring?.let { c ->
-        com.yaz.sms.ui.component.ZoneAlertDialog(
-            onDismissRequest = { restoring = null },
-            title = { Text(nameOf(c) ?: Numbers.format(context, c.address)) },
-            text = { Text("Restore this conversation to read it.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    rememberedHaptics.done()
-                    trash.restore(listOf(c.threadId))
-                    restoring = null
-                }) { Text("Restore") }
+        RestoreDialog(
+            name = nameOf(c) ?: Numbers.format(context, c.address),
+            onRestore = {
+                rememberedHaptics.done()
+                trash.restore(listOf(c.threadId))
+                restoring = null
             },
-            dismissButton = { QuietButton(onClick = { restoring = null }) { Text("Cancel") } }
+            onDismiss = { restoring = null }
         )
     }
     if (confirmBlockMany) {
         // Only the numbers not yet blocked (AbstractConversationListActivity.java#onActionBarBlock offers Block for a number once).
         val those = all.filter { it.threadId in picked.orEmpty() && !NumberActions.isBlocked(context, it.address) }
-        com.yaz.sms.ui.component.ZoneAlertDialog(
-            onDismissRequest = { confirmBlockMany = false },
-            title = { Text(if (those.size == 1) "Block this number?" else "Block ${those.size} numbers?") },
-            text = { Text("Calls and messages from them will not reach you.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    confirmBlockMany = false
-                    rememberedHaptics.done()
-                    onActionBarBlock(those)
-                    picked = null
-                }) { Text("Block") }
+        BlockDialog(
+            count = those.size,
+            onBlock = {
+                confirmBlockMany = false
+                rememberedHaptics.done()
+                onActionBarBlock(those)
+                picked = null
             },
-            dismissButton = { QuietButton(onClick = { confirmBlockMany = false }) { Text("Cancel") } }
+            onDismiss = { confirmBlockMany = false }
         )
     }
     // A deletion Android refused: AbstractConversationListActivity#onActionBarDelete answers "requires default sms app" with a
@@ -914,17 +899,14 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#confirmTrashMany
     if (deleteFailed > 0) {
         val isDefaultSmsApp = android.provider.Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
-        com.yaz.sms.ui.component.ZoneAlertDialog(
-            onDismissRequest = { deleteFailed = 0 },
-            title = { Text(if (deleteFailed == 1) "Could not delete 1 conversation" else "Could not delete $deleteFailed conversations") },
-            text = { Text(if (isDefaultSmsApp) "Android refused. Try again." else "SMS must be your messaging app to delete messages.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    deleteFailed = 0
-                    if (!isDefaultSmsApp) setup.run(SetupStep.ROLE)
-                }) { Text(if (isDefaultSmsApp) "Close" else "Choose SMS") }
+        DeleteFailedDialog(
+            count = deleteFailed,
+            isDefaultSmsApp = isDefaultSmsApp,
+            onChooseSms = {
+                deleteFailed = 0
+                setup.run(SetupStep.ROLE)
             },
-            dismissButton = if (isDefaultSmsApp) null else ({ QuietButton(onClick = { deleteFailed = 0 }) { Text("Close") } })
+            onDismiss = { deleteFailed = 0 }
         )
     }
     // A long press on a card: Element X's RoomListContextMenu, shown for the card held. The handlers are the list's own.
@@ -991,18 +973,14 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     }
     // The Block of a conversation in Spam asks first, as the selection's Block does.
     blocking?.let { c ->
-        ZoneAlertDialog(
-            onDismissRequest = { blocking = null },
-            title = { Text("Block this number?") },
-            text = { Text("Calls and messages from them will not reach you.") },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    blocking = null
-                    rememberedHaptics.done()
-                    onActionBarBlock(listOf(c))
-                }) { Text("Block") }
+        BlockDialog(
+            count = 1,
+            onBlock = {
+                blocking = null
+                rememberedHaptics.done()
+                onActionBarBlock(listOf(c))
             },
-            dismissButton = { QuietButton(onClick = { blocking = null }) { Text("Cancel") } }
+            onDismiss = { blocking = null }
         )
     }
     // Report spam asks first; the number may be blocked with it.
@@ -1837,4 +1815,82 @@ internal fun setForcedUnread(context: android.content.Context, ids: Collection<L
         if (!done) marked = false
     }
     return marked
+}
+
+/**
+ * The list's questions, each laid as Frontr's DeleteFolderDialog (the user, 2026-12-02: a title that asks, at most one
+ * short line, the action and Cancel), moved out of ConversationsScreen so that a picture draws each, as
+ * DeleteFolderDialog was moved out of FoldersScreen. A deletion or a block drops touches while another app's window
+ * covers the dialog (refuseObscuredTaps); a failure with nothing pending closes with Done alone, as RefreshDialog.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+ * not ported: DeleteFolderDialog (its frame is taken by each dialog below; a folder's name is its own)
+ * not ported: RefreshDialog (its slider of stops; only its Done alone is taken, in DeleteFailedDialog)
+ */
+@Composable
+internal fun TrashDialog(count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        refuseObscuredTaps = true,
+        title = { Text(if (count == 1) "Move this conversation to Trash?" else "Move $count conversations to Trash?") },
+        text = { Text("Kept 30 days") },
+        confirmButton = { BoldButton(filled = true, onClick = onDelete) { Text("Move to trash") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+// Deleting for good, one conversation, several, or all of the Trash ([emptying], its count the one line).
+@Composable
+internal fun DeleteForeverDialog(count: Int, emptying: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        refuseObscuredTaps = true,
+        title = { Text(if (emptying) "Empty Trash?" else if (count == 1) "Delete this conversation forever?" else "Delete $count conversations forever?") },
+        text = if (!emptying) null else {
+            { Text(if (count == 1) "1 conversation" else "$count conversations") }
+        },
+        confirmButton = { BoldButton(filled = true, onClick = onDelete) { Text(if (emptying) "Empty trash" else "Delete forever") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+// A trashed conversation is restored before it is read: its name the one line.
+@Composable
+internal fun RestoreDialog(name: String, onRestore: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restore this conversation?") },
+        text = { Text(name) },
+        confirmButton = { BoldButton(filled = true, onClick = onRestore) { Text("Restore") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+internal fun BlockDialog(count: Int, onBlock: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        refuseObscuredTaps = true,
+        title = { Text(if (count == 1) "Block this number?" else "Block $count numbers?") },
+        text = { Text("No calls or messages from them") },
+        confirmButton = { BoldButton(filled = true, onClick = onBlock) { Text("Block") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+// A deletion Android refused: Choose SMS when SMS is not the default app, else Done alone.
+@Composable
+internal fun DeleteFailedDialog(count: Int, isDefaultSmsApp: Boolean, onChooseSms: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count == 1) "Could not delete 1 conversation" else "Could not delete $count conversations") },
+        text = if (isDefaultSmsApp) null else {
+            { Text("SMS is not your messaging app") }
+        },
+        confirmButton = {
+            if (isDefaultSmsApp) QuietButton(onClick = onDismiss) { Text("Done") }
+            else BoldButton(filled = true, onClick = onChooseSms) { Text("Choose SMS") }
+        },
+        dismissButton = if (isDefaultSmsApp) null else ({ QuietButton(onClick = onDismiss) { Text("Cancel") } })
+    )
 }

@@ -203,7 +203,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                 if (people.any { '@' in it }) {
                     giveBack(p)
                     withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(context, "Not sent yet: the keys are still being exchanged. Try again in a moment.", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(context, "Not sent yet: the keys are still being exchanged", android.widget.Toast.LENGTH_LONG).show()
                     }
                     return@withContext
                 }
@@ -221,7 +221,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                     if (thread != null && BroadcastStore.of(context).contains(thread)) {
                         if (!broadcast(thread, people, text, p.sub)) {
                             giveBack(p)
-                            notSent("no message could be written to the phone's messages")
+                            notSent("could not save it")
                         }
                         return@withContext
                     }
@@ -231,7 +231,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                 if (sent == null) {
                     // Never silent: the whole message goes back, words and attachments, and the user is told.
                     giveBack(p)
-                    notSent("the message could not be written to the phone's messages")
+                    notSent("could not save it")
                     return@withContext
                 }
                 // The first message to a number asks, unseen, whether it has SMS too; the message has left,

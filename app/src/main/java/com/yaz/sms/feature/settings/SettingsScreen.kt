@@ -156,8 +156,6 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     val chat: com.yaz.sms.core.chat.RichChat = org.koin.compose.koinInject()
     val messagesRepository: com.yaz.sms.data.sms.Messages = org.koin.compose.koinInject()
     val chatStatus by chat.status.collectAsState()
-    // Why the last start failed, as the engine said it (RichChat.statusDetail); null while the chat is up.
-    val chatDetail by chat.statusDetail.collectAsState()
     val changes by chat.changes.collectAsState()
     // Element X's NotificationSettingsView reads the system's notifications again on each ON_RESUME
     // (RefreshSystemNotificationsEnabled) and, when they are off, shows an item that opens Android's notification settings
@@ -210,7 +208,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             // or "Off" (the engine's status, lower-cased) in place of On / Off.
             SettingsSwitchTile(
                 id = "chat", name = "Encrypted chat", title = "Encrypted chat with SMS users", icon = AppIcons.Lock,
-                summary = if (settings.richChat) chatDetail?.let { "$chatStatus, $it" } ?: chatStatus else "Messages go as SMS and MMS only.",
+                // The status in our words only: the engine's own text (RichChat.statusDetail) is never shown.
+                summary = if (settings.richChat) chatStatus else "Messages go as SMS and MMS only.",
                 checked = settings.richChat,
                 stateText = if (settings.richChat) "On, ${chatStatus.lowercase()}" else "Off",
                 onChange = { on ->
@@ -373,7 +372,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "relays", name = "Relays", title = "Relays", icon = AppIcons.Dns,
                 value = relays.firstOrNull() ?: settings.relay.ifBlank { "Automatic" },
                 summary = when {
-                    relays.isEmpty() -> if (settings.relay.isBlank()) "Automatic: the fastest, with backups" else settings.relay
+                    relays.isEmpty() -> if (settings.relay.isBlank()) "Automatic" else settings.relay
                     relays.size == 1 -> relays[0]
                     else -> relays[0] + ", backups " + relays.drop(1).joinToString(", ")
                 },
@@ -397,7 +396,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 SettingsActionTile(
                     id = "undo", name = "Undo send", title = "Undo send", icon = AppIcons.Undo,
                     value = if (settings.undoSeconds == 0) "Off" else "${settings.undoSeconds} s",
-                    summary = if (settings.undoSeconds == 0) "Off" else "${settings.undoSeconds} seconds to take a message back",
+                    summary = if (settings.undoSeconds == 0) "Off" else "Time to take a message back",
                     onClick = { dialog = OpenDialog.UNDO }
                 ),
                 // The number Android may not give: a group never splits for want of it (OwnNumbers).
@@ -489,6 +488,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         }
     }
 
+    // Each dialog as Frontr's (the user, 2026-12-02): a title, at most one short line, the choices and Cancel; no host,
+    // no second sentence (the relay's Toast says only that it was not added).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
     when (dialog) {
         OpenDialog.THEME -> ChoiceDialog(
             title = "Theme",
@@ -522,7 +525,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 // The ones the chat uses now are marked.
                 options = run {
                     val used by androidx.compose.runtime.produceState(emptyList<String>()) { value = chat.relays() }
-                    listOf("" to "Automatic: the fastest, with backups") + com.yaz.sms.core.chat.Relays.known(context).map { host ->
+                    listOf("" to "Automatic") + com.yaz.sms.core.chat.Relays.known(context).map { host ->
                         host to if (used.any { it.endsWith(host) || it == host }) "$host (in use)" else host
                     }
                 },
@@ -532,7 +535,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     // A relay picked by hand joins the profile at once.
                     // addRelay's answer is told: false when the relay could not be added (offline, refused).
                     if (host.isNotBlank()) scope.launch {
-                        if (!chat.addRelay(host)) android.widget.Toast.makeText(context, "Could not add $host. Check that the phone is online.", android.widget.Toast.LENGTH_LONG).show()
+                        if (!chat.addRelay(host)) android.widget.Toast.makeText(context, "Could not add this relay", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
                 onDismiss = { dialog = OpenDialog.NONE }
@@ -549,7 +552,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         OpenDialog.VANISH -> com.yaz.sms.feature.thread.VanishDialog(
             settings.vanishDefault,
             title = "Vanishing messages",
-            text = "New encrypted chats you start: messages vanish on both phones this long after they are read.",
+            text = "For new encrypted chats",
             onPick = viewModel::setVanishDefault,
             onDismiss = { dialog = OpenDialog.NONE }
         )
@@ -589,8 +592,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
  * the field holds the SIM's number until changed; saved empty, only the SIMs' numbers count. Laid out as
  * GroupNameDialog (feature/thread/ThreadScreen.kt): a zone dialog, one field, Save and Cancel.
  */
+// Internal so that NameFieldDraftScreenshotTest draws the app's own dialog, as Frontr's NameDialog is.
 @Composable
-private fun OwnNumberDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun OwnNumberDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     // The number already there is selected whole, as DocumentsUI's rename does
     // https://raw.githubusercontent.com/LineageOS/android_packages_apps_DocumentsUI/lineage-23.0/src/com/android/documentsui/dirlist/RenameDocumentFragment.java#RenameDocumentFragment
     val state = com.yaz.sms.ui.component.rememberDialogNameState(current, selectAll = current.isNotEmpty())

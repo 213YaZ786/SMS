@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.navigation.ReadableScroll
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
@@ -32,7 +33,10 @@ import org.robolectric.RuntimeEnvironment
  * mode on, one picture each). The frame around the screen is AppSurface's (the theme, the quiet glass look and the ground),
  * which needs an activity's window bars, so it is rebuilt here without them, as Frontr's.
  * The right to left picture takes the qualifiers "ar-ldrtl-" before the phone's, as the suite's Launcher takes its own.
- * not ported: FIXED_NOW and fixedClock (Settings and the guide show no time), capture's window picture (no dialog drawn here)
+ * [window] takes the picture with Roborazzi's captureScreenRoboImage, which draws a dialog's window too (a dialog is a
+ * window of its own: onRoot finds two roots), as Frontr's capture takes it
+ * https://github.com/takahirom/roborazzi/blob/main/sample-android/src/test/java/com/github/takahirom/roborazzi/sample/WindowCaptureTest.kt#WindowCaptureTest
+ * not ported: FIXED_NOW and fixedClock (a dialog test sets its own time zone when it shows a time)
  */
 abstract class ScreenshotBase {
 
@@ -61,6 +65,7 @@ abstract class ScreenshotBase {
     protected fun capture(
         name: String,
         interact: () -> Unit = {},
+        window: Boolean = false,
         plain: Boolean = false,
         rtl: Boolean = false,
         body: @Composable () -> Unit
@@ -73,10 +78,12 @@ abstract class ScreenshotBase {
                     draw(night, plain, body)
                     interact()
                     val variant = if (plain) "_plain" else if (rtl) "_rtl" else ""
-                    compose.onRoot().captureRoboImage(
-                        "src/test/screenshots/${name}${variant}_${device}_${if (night) "dark" else "light"}.png",
-                        roborazziOptions = options
-                    )
+                    val path = "src/test/screenshots/${name}${variant}_${device}_${if (night) "dark" else "light"}.png"
+                    if (window) {
+                        captureScreenRoboImage(path, roborazziOptions = options)
+                    } else {
+                        compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                    }
                 }
             }
         } finally {
@@ -87,7 +94,8 @@ abstract class ScreenshotBase {
     // Edge pictures, phone and day only: the screen at 200 % text and on a 360 dp phone. The font scale is set before the
     // content and put back after, as captureRoboImage does with its fontScale, and the device by qualifiers.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
-    protected fun captureEdge(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+    // [window] as capture's: a dialog's window drawn too (Frontr's AlertDraftScreenshotTest#captureEdgeWindow).
+    protected fun captureEdge(name: String, interact: () -> Unit = {}, window: Boolean = false, body: @Composable () -> Unit) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
         val savedFontScale = RuntimeEnvironment.getFontScale()
         try {
@@ -99,7 +107,12 @@ abstract class ScreenshotBase {
                 RuntimeEnvironment.setFontScale(fontScale)
                 draw(night = false, plain = false, body = body)
                 interact()
-                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = options)
+                val path = "src/test/screenshots/${name}_edge_${edge}.png"
+                if (window) {
+                    captureScreenRoboImage(path, roborazziOptions = options)
+                } else {
+                    compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                }
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.core.chat.EncryptionInfo
@@ -74,8 +75,7 @@ import kotlin.math.sin
 import org.koin.compose.koinInject
 
 /**
- * How the chat with [phone] is protected: what is encrypted and how, both
- * keys' fingerprints to compare on the two phones, and the relays.
+ * How the chat with [phone] is protected: the engine's answer read once, then drawn by [EncryptionInfoDialog].
  */
 @Composable
 fun EncryptionDialog(phone: String, onDismiss: () -> Unit) {
@@ -86,55 +86,72 @@ fun EncryptionDialog(phone: String, onDismiss: () -> Unit) {
         value = chat.encryptionInfo(phone)
         asked = true
     }
+    EncryptionInfoDialog(info, asked, onDismiss)
+}
+
+/**
+ * The keys of a chat, as Frontr's dialogs are laid (the user, 2026-12-02: a title and one short line): the title names
+ * the state, one line above the data, both fingerprints to compare on the two phones, and Done alone, nothing being
+ * pending, as RefreshDialog closes. Moved out of EncryptionDialog so that a picture draws it, as DeleteFolderDialog was
+ * moved out of FoldersScreen. The engine's own text and the relays' hosts are not shown.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+ * not ported: DeleteFolderDialog (its frame is taken here; a folder's count and Delete are its own)
+ * not ported: RefreshDialog (its frame and Done are taken here; the slider of its stops is its own)
+ */
+@Composable
+internal fun EncryptionInfoDialog(info: EncryptionInfo?, asked: Boolean, onDismiss: () -> Unit) {
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         // The keys are not for a screenshot, a recording or another app's overlay.
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         refuseObscuredTaps = true,
         icon = { Icon(AppIcons.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("Encryption") },
+        title = {
+            Text(
+                when {
+                    info?.encrypted == true -> "End-to-end encrypted"
+                    info != null -> "Not end-to-end encrypted"
+                    else -> "Encryption"
+                }
+            )
+        },
         text = {
             ScreenGuard()
             // The keys reach only an accessibility tool (TalkBack), as Compose's createNodeInfo gives sensitive data.
-            Column(Modifier.isSensitiveData(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // The words follow the engine's answer: encrypted or not; keys it could not read are said so.
+            Column(Modifier.isSensitiveData(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Keys the engine could not read are said so, in our words.
                 if (asked && info == null) Text("Could not read the keys")
                 info?.let { i ->
-                    if (i.encrypted) Text("Messages and calls with them are end-to-end encrypted: only your two phones can read or hear them.")
-                    else Text("Messages with them are not end-to-end encrypted.")
-                    if (i.encrypted) Text(
-                        "Messages: OpenPGP keys (Autocrypt). Calls: DTLS-SRTP. The relays only pass sealed messages.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     if (i.mine == null || i.theirs == null) {
-                        Text("Could not read the keys")
-                        // What the engine said, as it is.
-                        if (i.text.isNotBlank()) Text(i.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (i.encrypted) Text("Could not read the keys")
                     } else {
-                        Text("To be sure it is them, compare these on both phones:", style = MaterialTheme.typography.labelLarge)
+                        Text("Compare on both phones", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                         Fingerprint("Yours", i.mine)
                         Fingerprint("Theirs", i.theirs)
                     }
-                    if (i.relays.isNotEmpty()) Text(
-                        "Relays: " + i.relays.joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         },
-        confirmButton = { BoldButton(filled = true, onClick = onDismiss) { Text("OK") } }
+        confirmButton = { QuietButton(onClick = onDismiss) { Text("Done") } }
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Fingerprint(whose: String, print: String) {
     Column {
-        Text(whose, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Five groups a line, as the engine writes them.
-        print.split(' ').chunked(5).forEach { line ->
-            Text(line.joinToString(" "), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        Text(whose, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Five groups a line, as the engine writes them; a larger text puts fewer on a line, a group never cut (FlowRow).
+        // Always left to right, as the engine writes them: in Arabic the groups keep the order the other phone shows.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            androidx.compose.foundation.layout.FlowRow(maxItemsInEachRow = 5, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                print.split(' ').filter { it.isNotEmpty() }.forEach { group ->
+                    Text(group, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+                }
+            }
         }
     }
 }
@@ -151,10 +168,10 @@ fun SilenceDialog(until: Long?, onPick: (Long?) -> Unit, onDismiss: () -> Unit) 
     com.yaz.sms.ui.component.ChoiceDialog<Long?>(
         title = if (until != null) "Silenced" else "Silence",
         icon = AppIcons.NotificationsOff,
+        // One short line, the time they come back (the title says they are off).
         text = when (until) {
-            null -> null
-            Long.MAX_VALUE -> "No notifications from this conversation."
-            else -> "No notifications until ${timeFormat.format(java.util.Date(until))}."
+            null, Long.MAX_VALUE -> null
+            else -> "Until ${timeFormat.format(java.util.Date(until))}"
         },
         options = listOfNotNull(
             "For an hour" to now + 60 * 60 * 1000L,

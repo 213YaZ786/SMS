@@ -34,7 +34,9 @@ internal fun LiveDurationSheet(onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     com.yaz.sms.ui.component.ChoiceDialog(
         title = "Share live location",
         icon = AppIcons.MyLocation,
-        text = "Updates while the app is open.",
+        // One short line, as Frontr's dialogs (RefreshDialog's line under its title).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+        text = "Updates while SMS is open",
         options = LiveLocation.durations.map { d -> d.seconds to d.label },
         onPick = onPick,
         onDismiss = onDismiss

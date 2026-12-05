@@ -27,8 +27,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
-import com.yaz.sms.ui.component.BoldButton
-import com.yaz.sms.ui.component.QuietButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +64,6 @@ import com.yaz.sms.ui.component.DropdownMenuItem
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.GroupSpacing
 import com.yaz.sms.ui.component.HoldAction
-import com.yaz.sms.ui.component.ZoneAlertDialog
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberCrossWindowBlur
 import com.yaz.sms.ui.component.rememberHaptics
@@ -307,18 +304,15 @@ internal fun Peek(
             }
         }
         if (confirmDelete) {
-            ZoneAlertDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text("Move this conversation to Trash?") },
-                text = { Text("Messages with $title are kept 30 days.") },
-                confirmButton = {
-                    BoldButton(filled = true, onClick = {
-                        confirmDelete = false
-                        haptics.firm()
-                        close(onDelete)
-                    }) { Text("Move to trash") }
+            // The list's own question (ConversationsScreen.kt's TrashDialog, Frontr's DeleteFolderDialog laid).
+            TrashDialog(
+                count = 1,
+                onDelete = {
+                    confirmDelete = false
+                    haptics.firm()
+                    close(onDelete)
                 },
-                dismissButton = { QuietButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+                onDismiss = { confirmDelete = false }
             )
         }
     }

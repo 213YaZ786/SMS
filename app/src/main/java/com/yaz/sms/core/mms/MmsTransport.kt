@@ -395,22 +395,25 @@ object MmsTransport {
             MessageNotifier(context).failed(messageUri)
             val reason = getFailureReason(rawStatus, resultCode, httpStatusCode)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(context, "Not sent: $reason.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(context, "Not sent: $reason", android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    /** The reason a message did not go, short, from what Android and the carrier said. */
-    private fun getFailureReason(rawStatus: Int, resultCode: Int, httpStatusCode: Int): String = when {
-        rawStatus == RAW_TELEPHONY_STATUS_MESSAGE_TOO_BIG -> "the message is too large for your carrier"
+    /**
+     * The reason a message did not go, a few words from what Android and the carrier said: no code, no HTTP status
+     * (the user, 2026-12-02), those stay in the log (processResult). Internal for its unit test.
+     */
+    internal fun getFailureReason(rawStatus: Int, resultCode: Int, httpStatusCode: Int): String = when {
+        rawStatus == RAW_TELEPHONY_STATUS_MESSAGE_TOO_BIG -> "too large for your carrier"
         rawStatus == PduHeaders.RESPONSE_STATUS_ERROR_CONTENT_NOT_ACCEPTED ||
-            rawStatus == PduHeaders.RESPONSE_STATUS_ERROR_PERMANENT_CONTENT_NOT_ACCEPTED -> "the message is too large for your carrier"
-        resultCode == SmsManager.MMS_ERROR_HTTP_FAILURE && httpStatusCode == 413 -> "the message is too large for your carrier"
+            rawStatus == PduHeaders.RESPONSE_STATUS_ERROR_PERMANENT_CONTENT_NOT_ACCEPTED -> "too large for your carrier"
+        resultCode == SmsManager.MMS_ERROR_HTTP_FAILURE && httpStatusCode == 413 -> "too large for your carrier"
         resultCode == SmsManager.MMS_ERROR_UNABLE_CONNECT_MMS || resultCode == SmsManager.MMS_ERROR_NO_DATA_NETWORK ||
-            resultCode == SmsManager.MMS_ERROR_IO_ERROR -> "there is no connection"
+            resultCode == SmsManager.MMS_ERROR_IO_ERROR -> "no connection"
         resultCode == SmsManager.MMS_ERROR_INVALID_APN || resultCode == SmsManager.MMS_ERROR_CONFIGURATION_ERROR ->
-            "the MMS settings of your carrier are missing"
-        else -> "your carrier did not take it"
+            "no MMS settings for your carrier"
+        else -> "refused by your carrier"
     }
 
     /** What Android says once a picture message went out or came in. */

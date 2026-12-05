@@ -61,24 +61,39 @@ fun rememberPermissionAsk(
     }
     if (blocked) {
         val haptics = rememberHaptics()
-        ZoneAlertDialog(
-            onDismissRequest = { blocked = false },
-            title = { Text(title) },
-            text = { Text(message) },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    haptics.tick()
-                    blocked = false
-                    openAppSettings(context)
-                }) { Text("Open settings") }
+        PermissionBlockedDialog(
+            title = title,
+            message = message,
+            onOpenSettings = {
+                haptics.tick()
+                blocked = false
+                openAppSettings(context)
             },
-            dismissButton = { QuietButton(onClick = { blocked = false }) { Text("Not now") } }
+            onDismiss = { blocked = false }
         )
     }
     return {
         askedAt = SystemClock.elapsedRealtime()
         launcher.launch(permissions)
     }
+}
+
+/**
+ * A permission Android stops asking: what is off as the title, what it is for in one short line ([message], a few
+ * words), Open settings and Cancel, laid as Frontr's DeleteFolderDialog. Moved out of rememberPermissionAsk so that a
+ * picture draws it, as DeleteFolderDialog was moved out of FoldersScreen.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * not ported: DeleteFolderDialog (its frame is taken; a folder's name and count are its own)
+ */
+@Composable
+internal fun PermissionBlockedDialog(title: String, message: String, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { BoldButton(filled = true, onClick = onOpenSettings) { Text("Open settings") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 /** The app's details page in Android's settings, where its permissions are. */

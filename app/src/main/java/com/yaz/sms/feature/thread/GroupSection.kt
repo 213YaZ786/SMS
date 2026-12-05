@@ -113,58 +113,69 @@ fun GroupDialogs(tools: GroupTools, ui: GroupUi) {
             tools.onPicture(jpeg)
         }, onDismiss = { ui.cropping = null })
     }
+    // Each question as Frontr's DeleteFolderDialog: a title that asks, at most one short line, the action and Cancel, its
+    // window dropping touches while another app's window covers it (refuseObscuredTaps), the action's words plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
     ui.removing?.let { who ->
         ZoneAlertDialog(
             onDismissRequest = { ui.removing = null },
+            refuseObscuredTaps = true,
             title = { Text("Remove ${who.name}?") },
-            text = { Text("They leave the group on every phone. They keep what they already received.") },
+            text = { Text("They keep what they received") },
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     ui.removing = null
                     haptics.firm()
                     tools.onRemove(who)
-                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Remove") }
             },
             dismissButton = { QuietButton(onClick = { ui.removing = null }) { Text("Cancel") } }
         )
     }
     if (ui.leaving) ZoneAlertDialog(
         onDismissRequest = { ui.leaving = false },
+        refuseObscuredTaps = true,
         title = { Text("Leave this group?") },
-        text = { Text("The others are told. You get nothing more from it and cannot write to it. Its messages stay here.") },
+        text = { Text("Its messages stay here") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 ui.leaving = false
                 haptics.firm()
                 tools.onLeave()
-            }) { Text("Leave", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Leave") }
         },
         dismissButton = { QuietButton(onClick = { ui.leaving = false }) { Text("Cancel") } }
     )
     if (ui.clearing) ZoneAlertDialog(
         onDismissRequest = { ui.clearing = false },
+        refuseObscuredTaps = true,
         title = { Text("Remove the group picture?") },
-        text = { Text("It goes for every member.") },
+        text = { Text("For every member") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 ui.clearing = false
                 haptics.firm()
                 tools.onPicture(null)
-            }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Remove") }
         },
         dismissButton = { QuietButton(onClick = { ui.clearing = false }) { Text("Cancel") } }
     )
-    if (ui.chatOnly) ZoneAlertDialog(
-        onDismissRequest = { ui.chatOnly = false },
-        title = { Text(if (tools.left) "You left this group" else "Encrypted chat only") },
-        text = {
-            Text(
-                if (tools.left) "You can read it, not change it."
-                else "A group picture, taking someone out and leaving need every member on the encrypted chat. This group goes by SMS and MMS."
-            )
-        },
-        confirmButton = { BoldButton(filled = true, onClick = { ui.chatOnly = false }) { Text("OK") } }
-    )
+    // What only an encrypted group can do, asked of another: a short event in a Toast, as Frontr's Settings says a refusal
+    // (Toast.makeText(context, ..., Toast.LENGTH_SHORT)), never a pane that only explains with OK.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+    // not ported: RefreshDialog (its slider and Done: no pane is left here)
+    // not ported: DeleteFolderDialog (its frame is the three questions above; a folder's count is its own)
+    if (ui.chatOnly) {
+        val context = LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            android.widget.Toast.makeText(
+                context,
+                if (tools.left) "You left this group" else "Only in an encrypted group",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            ui.chatOnly = false
+        }
+    }
 }
 
 /**

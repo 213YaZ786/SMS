@@ -200,18 +200,13 @@ private fun ThreadContent(
     // ConversationFragment.warnOfMissingActionConditions, https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ConversationFragment.java#warnOfMissingActionConditions).
     var missingRole by remember { mutableStateOf(false) }
     val askRole = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { }
-    if (missingRole) ZoneAlertDialog(
-        onDismissRequest = { missingRole = false },
-        title = { Text("SMS is not your messaging app") },
-        text = { Text("Make it your messaging app to send, delete and mark messages read.") },
-        confirmButton = {
-            BoldButton(filled = true, onClick = {
-                missingRole = false
-                val roles = context.getSystemService(android.app.role.RoleManager::class.java)
-                runCatching { askRole.launch(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_SMS)) }.onFailure { say("Could not ask for it") }
-            }) { Text("Ask again") }
+    if (missingRole) MissingRoleDialog(
+        onChoose = {
+            missingRole = false
+            val roles = context.getSystemService(android.app.role.RoleManager::class.java)
+            runCatching { askRole.launch(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_SMS)) }.onFailure { say("Could not ask for it") }
         },
-        dismissButton = { QuietButton(onClick = { missingRole = false }) { Text("Not now") } }
+        onDismiss = { missingRole = false }
     )
     val contacts by book.entries.collectAsState()
     // Read once, then kept up to date by the book itself: not again at each conversation opened.
@@ -1974,10 +1969,11 @@ private fun Bubble(
                     when (val r = Translator.Session(context).use { it.translate(said, to) }) {
                         // The same words back: Translator took them for the phone's language (its log: "from English to English").
                         is TranslationResult.Ok -> if (r.text.trim() == said.trim()) {
-                            android.widget.Toast.makeText(context, "Translator found it already in your language", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, "Already in your language", android.widget.Toast.LENGTH_SHORT).show()
                         } else { haptics.done(); translated = r.text; showOriginal = false }
+                        // Language (Translator's app since 2026-11-01) opens on its download page right after.
                         is TranslationResult.NotDownloaded -> {
-                            android.widget.Toast.makeText(context, "${r.language} is not downloaded in Translator", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Download ${r.language} in Language", android.widget.Toast.LENGTH_LONG).show()
                             Translator.launchIntent(context)?.let { runCatching { context.startActivity(it) } }
                         }
                         TranslationResult.NotDetected -> android.widget.Toast.makeText(context, "Language not recognised", android.widget.Toast.LENGTH_SHORT).show()
@@ -2366,6 +2362,26 @@ internal fun DeleteDialog(
 }
 
 /**
+ * Without the SMS role nothing is written to the provider: the question to make SMS the messaging app, laid as
+ * Frontr's DeleteFolderDialog (a title that asks, one short line, the action and Cancel). Moved out of ThreadScreen
+ * so that a picture draws it, as DeleteFolderDialog was moved out of FoldersScreen.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#RefreshDialog
+ * not ported: DeleteFolderDialog (its frame is taken here; a folder's name and count are its own)
+ * not ported: RefreshDialog (its slider and Done: an action is pending here, so Cancel)
+ */
+@Composable
+internal fun MissingRoleDialog(onChoose: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Make SMS your messaging app?") },
+        text = { Text("To send, delete and mark read") },
+        confirmButton = { BoldButton(filled = true, onClick = onChoose) { Text("Choose SMS") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/**
  * Element X's rememberTimelineItemAccessibilityActions: the gestures of a message (the long press menu, the swipe to
  * reply) as TalkBack actions, since neither is reachable with a screen reader; here also Copy, Delete and Try again.
  * https://raw.githubusercontent.com/element-hq/element-x-android/develop/features/messages/impl/src/main/kotlin/io/element/android/features/messages/impl/timeline/components/TimelineItemEventRow.kt#rememberTimelineItemAccessibilityActions
@@ -2495,7 +2511,7 @@ internal fun VanishDialog(
     current: Int,
     onPick: (Int) -> Unit,
     title: String = "Vanishing messages",
-    text: String = "New messages vanish on both phones this long after they are read.",
+    text: String = "After they are read, on both phones",
     onDismiss: () -> Unit
 ) {
     com.yaz.sms.ui.component.ChoiceDialog(

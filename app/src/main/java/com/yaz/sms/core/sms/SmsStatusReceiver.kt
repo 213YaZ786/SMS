@@ -164,14 +164,19 @@ class SmsStatusReceiver : BroadcastReceiver() {
             }
         }
 
-        /** The carrier's own refusal, with its code, as AOSP Messaging's getSendErrorToastMessage says it. */
-        private fun getSendErrorToastMessage(context: Context, subId: Int, errorCode: Int): String {
+        /**
+         * The carrier's refusal in one short line, as AOSP Messaging's getSendErrorToastMessage names the carrier; its
+         * error code stays in the log (setResult), never in the words (the user, 2026-12-02: no code shown).
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/sms/SmsSender.java#getSendErrorToastMessage
+         */
+        @Suppress("UNUSED_PARAMETER")
+        internal fun getSendErrorToastMessage(context: Context, subId: Int, errorCode: Int): String {
             val carrierName = runCatching {
                 val telephony = context.getSystemService(TelephonyManager::class.java)
                 (if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) telephony?.createForSubscriptionId(subId) else telephony)?.networkOperatorName
             }.getOrNull()
-            return if (carrierName.isNullOrEmpty()) "Not sent: your carrier refused the message, error $errorCode."
-            else "Not sent: $carrierName refused the message, error $errorCode."
+            return if (carrierName.isNullOrEmpty()) "Not sent: refused by your carrier"
+            else "Not sent: refused by $carrierName"
         }
 
         private fun toast(context: Context, text: String) {

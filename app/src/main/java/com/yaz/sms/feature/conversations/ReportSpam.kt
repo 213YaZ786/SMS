@@ -31,12 +31,15 @@ import com.yaz.sms.ui.component.ZoneAlertDialog
 @Composable
 fun ReportSpamDialog(name: String, canBlock: Boolean, onDismiss: () -> Unit, onConfirm: (block: Boolean) -> Unit) {
     var block by rememberSaveable { mutableStateOf(true) }
+    // Blocking rides on it: its window drops touches while another app's window covers it, as Frontr's DeleteFolderDialog.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#DeleteFolderDialog
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
+        refuseObscuredTaps = true,
         title = { Text("Report spam?") },
         text = {
             androidx.compose.foundation.layout.Column {
-                Text("$name goes to Spam.")
+                Text("$name goes to Spam")
                 if (canBlock) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),

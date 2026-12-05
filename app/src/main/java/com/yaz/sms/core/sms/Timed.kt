@@ -204,7 +204,7 @@ class TimedReceiver : BroadcastReceiver(), KoinComponent {
                         if (sent == null) {
                             val tries = s.tries + 1
                             Timed.schedule(app, s.copy(at = System.currentTimeMillis() + Timed.RETRY_MS, tries = tries))
-                            val reason = if (encrypted) "Not sent: the encrypted chat is not available." else "Not sent: a message set for later could not be sent. It stays in Send later."
+                            val reason = if (encrypted) "Not sent: the encrypted chat is not available" else "Not sent, kept in Send later"
                             if (encrypted || tries >= Timed.MAX_TRIES) {
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     android.widget.Toast.makeText(app, reason, android.widget.Toast.LENGTH_LONG).show()
