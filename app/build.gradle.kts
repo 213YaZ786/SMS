@@ -107,7 +107,7 @@ android {
 
 dependencies {
     // The encrypted calls' voice: WebRTC's Android build by webrtc-sdk (MIT, LiveKit's community).
-    implementation("io.github.webrtc-sdk:android:150.7871.08")
+    implementation("io.github.webrtc-sdk:android:150.7871.09")
     // Link previews' own client (core/link/LinkPreview, PublicOnlyDns): the version Coil and Ktor already resolve.
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     // Any emoji as a reaction: Android's own emoji picker (Apache-2.0).
@@ -117,7 +117,7 @@ dependencies {
     implementation("com.airbnb.android:lottie-compose:6.7.1")
     // Numbers shown as the country writes them, offline: Google's libphonenumber (Apache-2.0),
     // with its own data, no network.
-    implementation("com.googlecode.libphonenumber:libphonenumber:9.0.43")
+    implementation("com.googlecode.libphonenumber:libphonenumber:9.0.44")
     implementation(libs.androidx.core.ktx)
     // The encrypted call's page in the system WebView: asset loader and the page's message listener.
     implementation(libs.androidx.webkit)
