@@ -1,0 +1,6 @@
+Fixes
+The conversation no longer jumps when the + options, the SMS counter or a voice message's text appear.
+The list stays still when searching or when a pinned conversation gets a message.
+The new message button keeps clear of the edges and glides to the nearer side.
+New message keeps the contact under your finger and stays above the keyboard.
+The conversation's menu names its actions, every button is easier to tap, no word is cut.
