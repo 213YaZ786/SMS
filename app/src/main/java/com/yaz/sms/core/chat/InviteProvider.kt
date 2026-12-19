@@ -46,6 +46,8 @@ class InviteProvider : ContentProvider() {
     }
 
     /** This phone's number, as Android gives it to the messaging app; null when unknown. */
+    // getPhoneNumber is open to READ_SMS, which the SMS role grants (TelephonyPermissions#checkReadPhoneNumber).
+    @android.annotation.SuppressLint("MissingPermission")
     private fun ownNumber(context: android.content.Context): String? = runCatching {
         val subscriptions = context.getSystemService(SubscriptionManager::class.java)
         val sub = SmsManager.getDefaultSmsSubscriptionId()

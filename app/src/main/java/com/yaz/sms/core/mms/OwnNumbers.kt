@@ -1,7 +1,11 @@
 package com.yaz.sms.core.mms
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.telephony.SubscriptionManager
 import com.yaz.sms.core.dial.T9
 import com.yaz.sms.data.settings.SettingsStore
@@ -19,8 +23,12 @@ object OwnNumbers {
      * PhoneUtils.getSelfRawNumber (android.googlesource.com/platform/packages/apps/Messaging,
      * src/com/android/messaging/util/PhoneUtils.java) reads SubscriptionInfo.getNumber.
      */
+    // getPhoneNumber is open to READ_SMS, which the SMS role grants (TelephonyPermissions#checkReadPhoneNumber:
+    // https://github.com/LineageOS/android_frameworks_base/blob/lineage-23.0/telephony/common/com/android/internal/telephony/TelephonyPermissions.java).
+    @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     fun sim(context: Context): List<String> = runCatching {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return emptyList()
         val subscriptions = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
         subscriptions.activeSubscriptionInfoList.orEmpty().mapNotNull { info ->
             val number = runCatching {
@@ -47,8 +55,11 @@ object OwnNumbers {
      * Whether Android or the user gives the number of one SIM (AOSP Messaging's PduPersister is told it
      * as subPhoneNumber, taken from getSelfRawNumber(true), the number typed in its settings included).
      */
+    // getPhoneNumber is open to READ_SMS, which the SMS role grants (TelephonyPermissions#checkReadPhoneNumber).
+    @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     fun knownFor(context: Context, subId: Int): Boolean = typed(context) != null || runCatching {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return false
         val subscriptions = context.getSystemService(SubscriptionManager::class.java) ?: return false
         val number = if (Build.VERSION.SDK_INT >= 33) subscriptions.getPhoneNumber(subId)
         else subscriptions.getActiveSubscriptionInfo(subId)?.number

@@ -170,6 +170,7 @@ class MessageNotifier(private val context: Context) {
     fun settle(threadId: Long) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val active = manager.activeNotifications.firstOrNull { it.id == threadId.toInt() && it.packageName == context.packageName } ?: return
+        if (androidx.core.app.ActivityCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val bubble = active.notification.bubbleMetadata ?: return
         if (bubble.isNotificationSuppressed) return
         val intent = bubble.intent ?: return
@@ -366,6 +367,8 @@ class MessageNotifier(private val context: Context) {
         // Not ported: notification.defaults (the channel decides sound and vibration) and the ticker.
         val notificationManager = notifications
         if (!notificationManager.areNotificationsEnabled()) return
+        // https://github.com/android/snippets/blob/main/compose/snippets/src/main/java/com/example/compose/snippets/notifications/NotificationsSnippets.kt#showNotification
+        if (androidx.core.app.ActivityCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         runCatching { notificationManager.notify(CLASS_ZERO_TAG, classZero.getAndIncrement().mod(CLASS_ZERO_SLOTS), notification) }
     }
 
@@ -475,6 +478,7 @@ class MessageNotifier(private val context: Context) {
 
     private fun post(id: Int, note: Notification, tag: String? = null) {
         if (!notifications.areNotificationsEnabled()) return
+        if (androidx.core.app.ActivityCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         runCatching { notifications.notify(tag, id, note) }
     }
 

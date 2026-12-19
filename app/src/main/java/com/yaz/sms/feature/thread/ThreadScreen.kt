@@ -573,6 +573,7 @@ private fun ThreadContent(
     // cluster (!getCanClusterWithNextMessage).
     val simNames = remember(shown) {
         runCatching {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@runCatching null
             context.getSystemService(android.telephony.SubscriptionManager::class.java)
                 ?.activeSubscriptionInfoList?.takeIf { it.size > 1 }
                 ?.associate { it.subscriptionId to it.displayName.toString() }

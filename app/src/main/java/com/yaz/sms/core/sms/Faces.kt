@@ -44,7 +44,7 @@ object Faces {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
         val contact = contactUri(context, number) ?: return null
         val bytes = runCatching {
-            ContactsContract.Contacts.openContactPhotoInputStream(context.contentResolver, contact, true)?.use { it.readNBytes(MAX_BYTES + 1) }
+            ContactsContract.Contacts.openContactPhotoInputStream(context.contentResolver, contact, true)?.use { readNBytes(it, MAX_BYTES + 1) }
         }.getOrNull()?.takeIf { it.size in 1..MAX_BYTES } ?: return null
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -102,6 +102,24 @@ object Faces {
         }
         canvas.drawText(text, SIDE / 2f, SIDE / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
         return out
+    }
+
+    /**
+     * InputStream.readNBytes(len) of OpenJDK, which Android has from API 33 only: reads in chunks until len bytes
+     * or the end.
+     * https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/io/InputStream.java#readNBytes
+     */
+    private fun readNBytes(input: java.io.InputStream, len: Int): ByteArray {
+        val result = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var remaining = len
+        while (remaining > 0) {
+            val n = input.read(buf, 0, minOf(buf.size, remaining))
+            if (n < 0) break
+            result.write(buf, 0, n)
+            remaining -= n
+        }
+        return result.toByteArray()
     }
 
     /** A contact photo is a few hundred kilobytes at most; anything larger is not read. */

@@ -559,6 +559,7 @@ object MmsTransport {
 
     /** Whether the carrier wants the response sent to the message's own URL (its "enabledNotifyWapMMSC" setting, off by default). */
     private fun getNotifyWapMMSC(context: Context, subId: Int): Boolean = runCatching {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
         context.getSystemService(CarrierConfigManager::class.java)?.getConfigForSubId(subId)?.getBoolean("enabledNotifyWapMMSC", false)
     }.getOrNull() ?: false
 
@@ -630,6 +631,7 @@ object MmsTransport {
     }.getOrNull()
 
     internal fun maxSize(context: Context, sub: Int): Int = runCatching {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return DEFAULT_MAX
         context.getSystemService(CarrierConfigManager::class.java)?.getConfigForSubId(sub)
             ?.getInt(CarrierConfigManager.KEY_MMS_MAX_MESSAGE_SIZE_INT)?.takeIf { it > 0 }
     }.getOrNull() ?: DEFAULT_MAX

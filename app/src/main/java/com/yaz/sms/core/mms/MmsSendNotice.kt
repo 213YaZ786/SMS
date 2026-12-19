@@ -137,6 +137,7 @@ internal class MmsSendNotice(
      * The handler is the transcoder's own; nothing new is started. Stops once the export is over.
      * https://raw.githubusercontent.com/androidx/media/release/libraries/transformer/src/main/java/androidx/media3/transformer/Transformer.java#getProgress
      */
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     fun watch(handler: Handler, transformer: Transformer, isRunning: () -> Boolean) {
         val holder = ProgressHolder()
         val poll = object : Runnable {

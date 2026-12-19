@@ -72,6 +72,8 @@ object CallBook {
     }
 
     /** An encrypted call to [phone]: Telecom first, the media once it says yes. */
+    // A call on SMS's own self-managed account needs MANAGE_OWN_CALLS (a normal permission, granted at install), not CALL_PHONE.
+    @android.annotation.SuppressLint("MissingPermission")
     fun place(context: Context, phone: String, video: Boolean): Boolean {
         forgetStale()
         if (_call.value != null || !CallLine.dialerShowsCalls(context)) return false

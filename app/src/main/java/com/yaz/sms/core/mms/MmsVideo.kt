@@ -232,6 +232,9 @@ internal object MmsVideo {
      * Runs the export on a thread of its own (a Transformer must be used from one thread with a Looper)
      * and waits for it here, cancelling it after [TIMEOUT_MS]. True when [out] holds the film.
      */
+    // Media3's DemoUtil marks its Transformer users the same way: @OptIn(markerClass = UnstableApi.class)
+    // https://github.com/androidx/media/blob/release/demos/main/src/main/java/androidx/media3/demo/main/DemoUtil.java
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun transcode(context: Context, uri: Uri, plan: MmsVideoBudget.Plan, ownShortSide: Int, out: File, notice: MmsSendNotice?): Made? {
         val thread = HandlerThread("MmsVideo").apply { start() }
         val handler = Handler(thread.looper)

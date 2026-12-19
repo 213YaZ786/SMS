@@ -104,6 +104,8 @@ fun SmsApp() {
     // The only owner of the window insets: screens below draw under the bars
     // and take them as padding themselves. Transparent, because the page's
     // ground with its ambient light is painted once under the whole app.
+    // The scaffold's padding stays unused: the insets are only the screens' own, and using it would move every page.
+    @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { _ ->
         // From 840 dp (Material's expanded width class) the list and the open conversation stand side by side:
         // Contacts' ContactsApp.kt Main (BoxWithConstraints, wide = maxWidth >= 840.dp), after Android's

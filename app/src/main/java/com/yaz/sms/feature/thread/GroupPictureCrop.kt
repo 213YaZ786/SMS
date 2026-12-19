@@ -50,6 +50,9 @@ import com.yaz.sms.core.security.SafeImages
 import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Choosing the square of a photo for a group's picture: the photo sits under a window, pinch to enlarge,
@@ -66,6 +69,7 @@ import com.yaz.sms.ui.icon.AppIcons
 fun GroupPictureCrop(photo: Uri, onDone: (ByteArray) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // 1024 pixels is more than the 512 that is kept; a photo that is no picture gives null.
     val loaded by produceState<Pair<Bitmap, Boolean>?>(null, photo) {
         val bitmap = SafeImages.decode(context, photo, 1024)
@@ -131,11 +135,14 @@ fun GroupPictureCrop(photo: Uri, onDone: (ByteArray) -> Unit, onDismiss: () -> U
                         if (loaded?.second == true) FloatingAction(AppIcons.Done, "Use as the group picture", {
                             val bitmap = loaded?.first ?: return@FloatingAction
                             val region = GroupPicture.region(bitmap.width, bitmap.height, sidePx, zoom, tx, ty)
-                            val bytes = GroupPicture.jpeg(bitmap, region)
-                            if (bytes != null) {
-                                haptics.done()
-                                onDone(bytes)
-                            } else haptics.reject()
+                            // Bitmap.compress is @WorkerThread: the encoding runs off the main thread.
+                            scope.launch {
+                                val bytes = withContext(Dispatchers.Default) { GroupPicture.jpeg(bitmap, region) }
+                                if (bytes != null) {
+                                    haptics.done()
+                                    onDone(bytes)
+                                } else haptics.reject()
+                            }
                         })
                     }
                 }

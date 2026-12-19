@@ -118,7 +118,8 @@ private fun readExtra(context: Context, m: Message): Extra {
         }
     }
     val sim = runCatching {
-        if (m.subId < 0) null
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) null
+        else if (m.subId < 0) null
         else context.getSystemService(android.telephony.SubscriptionManager::class.java)
             ?.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == m.subId }
             ?.displayName?.toString()

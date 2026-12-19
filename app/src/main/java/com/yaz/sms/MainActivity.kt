@@ -177,8 +177,8 @@ class MainActivity : ComponentActivity() {
                 // AOSP Messaging's ShareIntentActivity takes them; copied now, while
                 // the sender's one-time grant on them lasts.
                 val streams = when (intent.action) {
-                    Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java))
-                    Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
+                    Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java))
+                    Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
                     else -> emptyList()
                 }.take(5)
                 if (streams.isNotEmpty()) {
