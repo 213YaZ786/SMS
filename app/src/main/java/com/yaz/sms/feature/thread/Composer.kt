@@ -78,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import com.yaz.sms.core.common.takeWhole
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -155,6 +157,8 @@ fun Composer(
     plainSms: Boolean = true,
     /** The + tiles: opened and answered here, drawn by the screen over the conversation (AttachTilesState). */
     tiles: AttachTilesState,
+    /** The subject of the message being written, null while its line is closed; no state, no Subject in the +. */
+    subject: MutableState<String?>? = null,
     onSend: (String, Int, List<Attachment>) -> Boolean
 ) {
     val context = LocalContext.current
@@ -358,6 +362,25 @@ fun Composer(
         message = "To share your live location",
         onRefused = { haptics.reject() }
     ) { chooseLive() }
+    // The subject line over the field, opened by the + (Subject) and closed by its cross, the keyboard following it.
+    // AOSP Messaging's MmsConfig.getMaxSubjectLength is 40 by default.
+    val subjectText = subject?.value
+    val mSubjectView = remember { androidx.compose.ui.focus.FocusRequester() }
+    val mComposeEditText = remember { androidx.compose.ui.focus.FocusRequester() }
+    var requestSubjectFocus by remember { mutableStateOf(false) }
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/conversation/ComposeMessageView.java#showSubjectEditor
+    fun showSubjectEditor() {
+        // show the subject editor
+        if (subject != null && subject.value == null) {
+            subject.value = ""
+            requestSubjectFocus = true
+        }
+    }
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/conversation/ComposeMessageView.java#hideSubjectEditor
+    fun hideSubjectEditor() {
+        subject?.value = null
+        mComposeEditText.requestFocus()
+    }
     // The + open: the screen's AttachTilesState, which draws the tiles.
     var arcOpen by tiles::showAttachmentSourcePicker
     // How far the finger has slid to cancel or to lock a voice message (the take itself is the delegate's, below).
@@ -526,8 +549,9 @@ fun Composer(
     val veil by animateFloatAsState(if (arcOpen) 0.35f else 1f, motion.defaultEffectsSpec(), label = "veil")
     // Google Messages counts only a plain SMS (one SMS is 160 characters; an MMS or a chat message has no such limit):
     // nothing is counted over a group MMS or the encrypted chat.
-    val length = remember(text, attachments, plainSms) { if (!plainSms || text.isBlank() || attachments.isNotEmpty()) null else SmsMessage.calculateLength(text, false) }
-    val canSend = text.isNotBlank() || attachments.isNotEmpty()
+    val withSubject = !subjectText.isNullOrBlank()
+    val length = remember(text, attachments, plainSms, withSubject) { if (!plainSms || text.isBlank() || attachments.isNotEmpty() || withSubject) null else SmsMessage.calculateLength(text, false) }
+    val canSend = text.isNotBlank() || attachments.isNotEmpty() || withSubject
     // Send growing, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec, read from the theme.
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
     val lift by animateFloatAsState(if (canSend) 1f else 0.86f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "send")
@@ -597,9 +621,9 @@ fun Composer(
         if (choosingEffect) EffectSheet(
             carried = effectsCarried,
             words = text,
-            canSend = onSendEffect != null && (text.isNotBlank() || attachments.isNotEmpty()),
+            canSend = onSendEffect != null && canSend,
             // Send later: the typed words only, as the clock offers it (laterReady's own conditions).
-            onLater = if (onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty()) ({
+            onLater = if (onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty() && !withSubject) ({
                 choosingEffect = false
                 val sub = sims.getOrNull(simIndex)?.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
                 onSchedule.invoke(text, sub)
@@ -651,7 +675,7 @@ fun Composer(
             },
             onDismiss = { choosingLive = false }
         )
-        val drops = Drop.entries.filter { (it != Drop.POLL || onPoll != null) && (it != Drop.EFFECTS || onSendEffect != null) && (it != Drop.LIVE || onLive != null) }
+        val drops = Drop.entries.filter { (it != Drop.POLL || onPoll != null) && (it != Drop.EFFECTS || onSendEffect != null) && (it != Drop.LIVE || onLive != null) && (it != Drop.SUBJECT || subject != null) }
         // What the + offers, and a voice message being recorded (the tiles then stand aside), handed to the screen that
         // draws the tiles over the conversation, never in this column (AttachTilesState). Published once the composition
         // is applied, as Compose's SideEffect publishes state to what this composable does not own.
@@ -661,7 +685,8 @@ fun Composer(
             tiles.recording = take != null
         }
         // Send later's clock, inside the field at its end once there are words (the field's own icons, below).
-        val laterReady = onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty()
+        // A subject has no place in a scheduled message: no clock with one.
+        val laterReady = onSchedule != null && editing == null && take == null && text.isNotBlank() && attachments.isEmpty() && !withSubject
         // Send later: the clock's tap, and Send held (Signal's SendButton long press opens the scheduled send).
         fun sendLater() {
             val sub = sims.getOrNull(simIndex)?.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -723,6 +748,7 @@ fun Composer(
                             else askPlace()
                         Drop.LIVE -> if (com.yaz.sms.core.sms.HereNow.allowed(context)) chooseLive()
                             else askLive()
+                        Drop.SUBJECT -> showSubjectEditor()
                     }
                 } catch (e: android.content.ActivityNotFoundException) {
                     android.util.Log.w("Composer", "pick: " + e.javaClass.simpleName)
@@ -768,6 +794,43 @@ fun Composer(
                 }
             } else FloatingPane(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.weight(1f).graphicsLayer { alpha = veil }) {
               Column {
+                // The subject, on its own line over the words, with the cross that takes it away (AOSP's subject_view and
+                // delete_subject_button), laid out as the reply's row over the field: words, then a 48 dp round target.
+                // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/thread/Composer.kt#L559-L594
+                // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/conversation/ComposeMessageView.java#hideSubjectEditor
+                if (subject != null && subjectText != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
+                        Box(Modifier.weight(1f).padding(start = 4.dp, end = 4.dp, top = 8.dp)) {
+                            if (subjectText.isEmpty()) Text("Subject", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            BasicTextField(
+                                value = subjectText,
+                                onValueChange = { subject.value = it.replace('\n', ' ').takeWhole(40) },
+                                textStyle = MaterialTheme.typography.titleSmall.copy(color = LocalContentColor.current),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                modifier = Modifier.fillMaxWidth().focusRequester(mSubjectView)
+                                    .then(if (subjectText.isEmpty()) Modifier.semantics { contentDescription = "Subject" } else Modifier)
+                            )
+                            androidx.compose.runtime.LaunchedEffect(requestSubjectFocus) {
+                                if (requestSubjectFocus) {
+                                    mSubjectView.requestFocus()
+                                    requestSubjectFocus = false
+                                }
+                            }
+                        }
+                        // A transparent round tap target of 48 dp inside the glass.
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Delete subject") {
+                                haptics.tick()
+                                hideSubjectEditor()
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(AppIcons.Close, contentDescription = "Delete subject", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
                 // An effect chosen from the +, inside the bar with the words it goes with.
                 armed?.let { effect ->
                     val face = effectFaces.firstOrNull { it.first == effect }?.second
@@ -931,7 +994,7 @@ fun Composer(
                         // The field named by its hint for TalkBack and tests while it is empty; a contentDescription
                         // replaces what TalkBack reads of a text field, so once something is typed it is dropped and
                         // TalkBack reads the text (https://developer.android.com/develop/ui/compose/accessibility/key-steps).
-                        modifier = Modifier.fillMaxWidth().widthIn(min = 40.dp)
+                        modifier = Modifier.fillMaxWidth().widthIn(min = 40.dp).focusRequester(mComposeEditText)
                             .then(if (text.isEmpty()) Modifier.semantics { contentDescription = hint } else Modifier)
                             .contentReceiver(receiveImages)
                     )

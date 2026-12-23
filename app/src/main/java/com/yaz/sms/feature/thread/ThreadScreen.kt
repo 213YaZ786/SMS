@@ -185,8 +185,9 @@ fun ThreadScreen(threadId: Long?, address: String, draft: String, onBack: () -> 
                     }
                 }
             }
-            // onBack stays in the route's signature only: the system back leaves (Frontr's PostDetailScreen, point 36).
-            ThreadContent(threadId, address, draft, base, picture, doodles = chosen == DOODLE, bubble = bubble, onThread = { shownThread = it })
+            // No back arrow: the system back leaves (Frontr's PostDetailScreen, point 36); onBack is taken by the menu's
+            // Archive and Delete alone.
+            ThreadContent(threadId, address, draft, base, picture, doodles = chosen == DOODLE, bubble = bubble, onThread = { shownThread = it }, onBack = onBack)
             SceneWash(look)
         }
     }
@@ -201,7 +202,8 @@ private fun ThreadContent(
     picture: androidx.compose.ui.graphics.ImageBitmap?,
     doodles: Boolean,
     bubble: Boolean,
-    onThread: (Long?) -> Unit
+    onThread: (Long?) -> Unit,
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val messages: Messages = koinInject()
@@ -496,6 +498,10 @@ private fun ThreadContent(
     }
     // The sending and its countdown belong to the app (PendingSends): leaving the conversation
     // never cancels a message in its delay. Here: what the screen alone does (effects, field, haptic).
+    // The subject being written: offered over SMS and MMS only, never in the encrypted chat nor to someone without a
+    // number; a message with one goes as MMS.
+    val subjectState = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val subjectOffered = !encrypted && people.none { '@' in it }
     fun queue(text: String, sub: Int, attachments: List<com.yaz.sms.core.mms.Attachment>, quoted: String?, effect: com.yaz.sms.core.sms.Effects.Effect? = null) {
         // Not the default SMS app: nothing is written, the dialog offers the role (AOSP Messaging's sendMessage).
         if (!isReadyForAction(context)) {
@@ -507,11 +513,13 @@ private fun ThreadContent(
             sentEffects[text] = e to System.currentTimeMillis()
             if (e.screen) playing = Triple(e, text, null)
         }
+        val subject = if (subjectOffered) com.yaz.sms.core.mms.MmsSubject.cleanse(subjectState.value) else null
+        subjectState.value = null
         val seconds = store.current.undoSeconds
         val p = com.yaz.sms.core.sms.PendingSends.Waiting(
             key = System.nanoTime(), text = text, sub = sub, attachments = attachments, quoted = quoted, effect = effect,
             people = people, thread = thread, wire = mentionsWire(text), seconds = seconds,
-            dueAt = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
+            dueAt = android.os.SystemClock.elapsedRealtime() + seconds * 1000L, subject = subject
         )
         if (seconds <= 0) sends.sendNow(p) else sends.queue(p)
     }
@@ -541,7 +549,7 @@ private fun ThreadContent(
             val p = com.yaz.sms.core.sms.PendingSends.Waiting(
                 key = base + i, text = words, sub = m.subId, attachments = files, quoted = null, effect = null,
                 people = people, thread = thread, wire = mentionsWire(words), seconds = seconds,
-                dueAt = now + seconds * 1000L, undo = undo > 0
+                dueAt = now + seconds * 1000L, undo = undo > 0, subject = m.subject
             )
             if (seconds <= 0) sends.sendNow(p) else sends.queue(p)
         }
@@ -754,6 +762,29 @@ private fun ThreadContent(
     var at by remember { mutableStateOf(0) }
     var sharedOpen by remember { mutableStateOf(false) }
     var silenceOpen by remember { mutableStateOf(false) }
+    // This conversation as the list knows it, what the More menu archives or moves to the Trash (point 67), then the
+    // list's own question and move (its confirmTrashMany, TrashDialog and moveToTrash), and back to the list.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#confirmTrashMany
+    val all by messages.conversations.collectAsState()
+    // A conversation opened alone (a bubble, a notification) may come before the list was ever read.
+    LaunchedEffect(Unit) { if (all.isEmpty()) messages.refresh() }
+    val taken = thread?.let { t -> all.firstOrNull { it.threadId == t } }
+    val trash: com.yaz.sms.data.settings.TrashStore = koinInject()
+    var confirmTrashMany by remember { mutableStateOf(false) }
+    if (confirmTrashMany) {
+        com.yaz.sms.feature.conversations.TrashDialog(
+            count = 1,
+            onDelete = {
+                confirmTrashMany = false
+                taken?.let {
+                    trash.trash(mapOf(it.threadId to it.date))
+                    MessageNotifier(context).cancel(it.threadId)
+                    onBack()
+                }
+            },
+            onDismiss = { confirmTrashMany = false }
+        )
+    }
     var choosingVanish by remember { mutableStateOf(false) }
     var encryptionOpen by remember { mutableStateOf(false) }
     // Asked from the Contacts app's "verified" mark: the keys at once.
@@ -1045,7 +1076,21 @@ private fun ThreadContent(
                     silenced = silencedUntil != null,
                     onSilence = if (thread != null) ({ silenceOpen = true }) else null,
                     vanish = if (encrypted) vanish else null,
-                    onVanish = { choosingVanish = true }
+                    onVanish = { choosingVanish = true },
+                    // Archive, Unarchive and Delete as the list does them (ConversationsScreen's onActionBarArchive and
+                    // moveToTrash); archived or trashed, back to the list, as AOSP's closeConversation.
+                    conversation = taken?.let { c ->
+                        ConversationActions(
+                            archived = com.yaz.sms.core.sms.Lists.isArchived(c, prefs.archived),
+                            archiveConversation = {
+                                store.update { s -> s.copy(archived = s.archived + (c.threadId to c.date)) }
+                                MessageNotifier(context).cancel(c.threadId)
+                                onBack()
+                            },
+                            unarchiveConversation = { store.update { s -> s.copy(archived = s.archived - c.threadId) } },
+                            deleteConversation = { confirmTrashMany = true }
+                        )
+                    }
                 )
                 }
             )
@@ -1233,6 +1278,7 @@ private fun ThreadContent(
                 plainSms = !encrypted && people.none { '@' in it } &&
                     (!group || (thread != null && thread in broadcastThreads)),
                 tiles = attachTiles,
+                subject = if (subjectOffered) subjectState else null,
                 onPoll = if (encrypted) ({ pollOpen = true }) else null,
                 onLive = if (encrypted) ({ seconds -> scope.launch { if (locator.share(people, seconds)) haptics.done() else { haptics.reject(); say("Could not share your location") } } }) else null,
                 onSend = { typed, sub, attachments ->
@@ -1316,7 +1362,10 @@ private fun ThreadContent(
                 PendingBubble(p, Modifier.animateItem(MaterialTheme.motionScheme.defaultEffectsSpec(), MaterialTheme.motionScheme.defaultSpatialSpec(), MaterialTheme.motionScheme.defaultEffectsSpec()).padding(vertical = Cluster.SINGLE.top)) {
                     haptics.tick()
                     // Already gone when its delay ended a moment ago: nothing to take back.
-                    sends.cancel(p.key)?.let { restore = it.text }
+                    sends.cancel(p.key)?.let {
+                        restore = it.text
+                        subjectState.value = it.subject
+                    }
                 }
             }
             items(rows.asReversed(), key = { it.key }) { row ->

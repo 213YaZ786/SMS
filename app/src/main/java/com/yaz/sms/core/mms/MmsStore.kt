@@ -179,7 +179,7 @@ object MmsStore {
     }.getOrNull() ?: android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId()
 
     /** A message about to go out, kept in the outbox until the network answers. */
-    fun saveOutgoing(context: Context, recipients: List<String>, body: PduBody, subId: Int, inThread: Long? = null, deliveryReport: Boolean = false): Uri? = runCatching {
+    fun saveOutgoing(context: Context, recipients: List<String>, body: PduBody, subId: Int, inThread: Long? = null, deliveryReport: Boolean = false, subject: String? = null): Uri? = runCatching {
         val thread = inThread ?: Telephony.Threads.getOrCreateThreadId(context, recipients.toSet())
         val uri = context.contentResolver.insert(
             Telephony.Mms.Outbox.CONTENT_URI,
@@ -192,6 +192,7 @@ object MmsStore {
                     put(Telephony.Mms.READ_REPORT, PduHeaders.VALUE_NO)
                 }
                 put(Telephony.Mms.THREAD_ID, thread)
+                subject?.let { put(Telephony.Mms.SUBJECT, it) }
                 put(Telephony.Mms.DATE, System.currentTimeMillis() / 1000)
                 put(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.MESSAGE_BOX_OUTBOX)
                 put(Telephony.Mms.READ, 1)

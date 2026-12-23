@@ -43,7 +43,8 @@ enum class Drop(val icon: ImageVector, val label: String) {
     CONTACT(AppIcons.ContactPage, "Contact"),
     PLACE(AppIcons.Place, "Place"),
     LIVE(AppIcons.MyLocation, "Live location"),
-    POLL(AppIcons.Poll, "Poll")
+    POLL(AppIcons.Poll, "Poll"),
+    SUBJECT(AppIcons.Create, "Subject")
 }
 
 private val ButtonSize = 52.dp

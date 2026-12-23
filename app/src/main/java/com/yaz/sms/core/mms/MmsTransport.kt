@@ -60,7 +60,7 @@ object MmsTransport {
     private const val KEPT_MAX = 100L * 1024 * 1024
 
     /** Writes and sends a picture message to [recipients]: text and attachments in one. */
-    fun send(context: Context, recipients: List<String>, text: String, attachments: List<Attachment>, subId: Int, inThread: Long? = null): Uri? {
+    fun send(context: Context, recipients: List<String>, text: String, attachments: List<Attachment>, subId: Int, inThread: Long? = null, subject: String? = null): Uri? {
         val app = context.applicationContext
         // The progress notice of a film being transcoded (MmsSendNotice) is taken away however the work ends:
         // sent, refused, failed or thrown; the try closes at the end of this function.
@@ -68,7 +68,8 @@ object MmsTransport {
         var left = false
         try {
             val sub = if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) subId else SubscriptionManager.getDefaultSmsSubscriptionId()
-            val budget = maxSize(app, sub) - 2 * 1024 - text.toByteArray().size
+            val cleanSubject = MmsSubject.cleanse(subject)
+            val budget = maxSize(app, sub) - 2 * 1024 - text.toByteArray().size - cleanSubject.orEmpty().toByteArray().size
             // The body as AOSP Messaging's MmsUtils.makePduBody lays it out (MmsBody): the attachments in order, named
             // by what they are, the text after them, and a SMIL part describing them put first.
             val items = ArrayList<MmsBody.Item>()
@@ -114,7 +115,8 @@ object MmsTransport {
             // that holds the attachment as picked (a part read from its Uri), so the thread shows "Not sent" and the
             // message goes again from its menu (AOSP Messaging keeps a failed message and its parts for ResendMessageAction,
             // https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/datamodel/action/ResendMessageAction.java).
-            val body = MmsBody.build(items, text) ?: (if (unfit.isNotEmpty()) PduBody() else return null)
+            // A subject alone is a message too (AOSP Messaging's MessageData.hasContent): an empty body goes with it.
+            val body = MmsBody.build(items, text) ?: (if (unfit.isNotEmpty() || cleanSubject != null) PduBody() else return null)
             unfit.forEach { a ->
                 if (!keepable(app, a.uri)) return@forEach
                 body.addPart(PduPart().apply {
@@ -128,6 +130,7 @@ object MmsTransport {
                 recipients.forEach { addTo(EncodedStringValue(it)) }
                 date = System.currentTimeMillis() / 1000
                 setBody(body)
+                cleanSubject?.let { setSubject(EncodedStringValue(it)) }
                 setContentType(ContentType.MMS_MULTIPART_MIXED.toByteArray())
                 messageClass = PduHeaders.MESSAGE_CLASS_PERSONAL_STR.toByteArray()
                 expiry = 7L * 24 * 60 * 60
@@ -141,7 +144,7 @@ object MmsTransport {
                 }
                 messageSize = (0 until body.partsNum).sumOf { (body.getPart(it).data?.size ?: 0).toLong() }
             }
-            val uri = MmsStore.saveOutgoing(app, recipients, body, sub, inThread, deliveryReport = requireDeliveryReport) ?: return null
+            val uri = MmsStore.saveOutgoing(app, recipients, body, sub, inThread, deliveryReport = requireDeliveryReport, subject = cleanSubject) ?: return null
             if (unfit.isNotEmpty()) {
                 MmsStore.setBox(app, uri, Telephony.Mms.MESSAGE_BOX_FAILED)
                 val what = if (unfit.all { ContentType.isVideoType(it.contentType) }) "video" else "attachment"
@@ -264,7 +267,8 @@ object MmsTransport {
         val recipients = MmsStore.recipients(app, mmsId)
         if (recipients.isEmpty()) return false
         val sub = MmsStore.subOf(app, mmsId)
-        val sent = send(app, recipients, text, media.map { Attachment(it.uri, it.contentType) }, sub, MmsStore.threadOf(app, mmsId)) ?: return false
+        val subject = MmsStore.subjects(app, listOf(mmsId))[mmsId]
+        val sent = send(app, recipients, text, media.map { Attachment(it.uri, it.contentType) }, sub, MmsStore.threadOf(app, mmsId), subject) ?: return false
         val box = MmsStore.boxOf(app, sent)
         if (box == null || box == Telephony.Mms.MESSAGE_BOX_FAILED) {
             // It did not leave: the new row goes, the old one stays to be tried again.

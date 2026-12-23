@@ -62,7 +62,9 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
         val seconds: Int,
         val dueAt: Long,
         /** False for a message only spaced out (Send again with Undo send off): no countdown look, no taking back. */
-        val undo: Boolean = true
+        val undo: Boolean = true,
+        /** The picture message's subject: with one, the message goes as MMS. */
+        val subject: String? = null
     ) {
         /** Milliseconds left of the delay. */
         fun remaining(): Long = (dueAt - SystemClock.elapsedRealtime()).coerceIn(0L, seconds * 1000L)
@@ -114,7 +116,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
      * the delay ends, so the alarm only ever fires when this process is gone. Pictures and chat
      * addresses ("@", no number to send an SMS to) are not covered.
      */
-    private fun covered(p: Waiting) = p.attachments.isEmpty() && p.people.none { '@' in it }
+    private fun covered(p: Waiting) = p.attachments.isEmpty() && p.subject == null && p.people.none { '@' in it }
 
     private val timedLock = Any()
 
@@ -167,7 +169,8 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
     // A message that did not leave is given back whole, words and attachments, as ProcessSentMessageAction.processResult
     // keeps a failed message with all its parts (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/action/ProcessSentMessageAction.java#L201-L289).
     private fun giveBack(p: Waiting) {
-        _returned.update { it + Returned(p.people, p.text, p.attachments) }
+        // A subject comes back as the first line of the words, never lost.
+        _returned.update { it + Returned(p.people, listOfNotNull(p.subject, p.text.ifEmpty { null }).joinToString("\n"), p.attachments) }
     }
 
     /** What ThreadScreen.sendNow did, with the people, thread and sub carried by [p]. */
@@ -192,7 +195,9 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                 // The effect travels over the encrypted chat; an SMS stays plain (and cheap).
                 val wire = p.wire?.let { w -> p.effect?.let { Effects.mark(w, it) } ?: w }
                 if (encrypted) {
-                    if (chat.send(people, p.effect?.let { Effects.mark(p.text, it) } ?: p.text, attachments, p.quoted, wire)) return@withContext
+                    // A subject written before the chat came up goes as the first line of the words.
+                    val head = p.subject?.let { "$it\n" }.orEmpty()
+                    if (chat.send(people, head + (p.effect?.let { Effects.mark(p.text, it) } ?: p.text), attachments, p.quoted, wire?.let { head + it })) return@withContext
                     // The link is proven (or the group is ready): a failed chat send never falls back to a plain
                     // SMS or MMS, it goes back to its field.
                     giveBack(p)
@@ -216,7 +221,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                 }
                 val text = p.quoted?.let { "«${excerpt(it)}»\n${p.text}" } ?: p.text
                 // A group marked "One SMS each": words alone go as AOSP's broadcast; pictures stay a group MMS.
-                if (group && attachments.isEmpty()) {
+                if (group && attachments.isEmpty() && p.subject == null) {
                     val thread = p.thread ?: runCatching { android.provider.Telephony.Threads.getOrCreateThreadId(context, people.toSet()) }.getOrNull()
                     if (thread != null && BroadcastStore.of(context).contains(thread)) {
                         if (!broadcast(thread, people, text, p.sub)) {
@@ -226,7 +231,7 @@ class PendingSends(context: Context, private val scope: CoroutineScope, private 
                         return@withContext
                     }
                 }
-                val sent = if (group || attachments.isNotEmpty()) MmsTransport.send(context, people, text, attachments, p.sub, p.thread)
+                val sent = if (group || attachments.isNotEmpty() || p.subject != null) MmsTransport.send(context, people, text, attachments, p.sub, p.thread, p.subject)
                 else SmsSender.send(context, to, text, p.sub, p.thread)
                 if (sent == null) {
                     // Never silent: the whole message goes back, words and attachments, and the user is told.
