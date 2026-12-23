@@ -1,0 +1,4 @@
+New
+Export and import your messages. Left-handed. Archive and Delete in a conversation. MMS subject. Delivery reports switch. Unknown senders filter. Old codes to Trash. SIM kept per conversation. Voice to text.
+Security
+An imported file is checked whole before anything is written.
