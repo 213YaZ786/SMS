@@ -301,6 +301,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 checked = settings.transcribeVoice, onChange = viewModel::setTranscribeVoice
             ) else null,
             SettingsSwitchTile(
+                id = "reports", name = "Delivery reports", title = "Delivery reports", icon = AppIcons.DoneAll,
+                summary = "Ask the network to say when each SMS and picture message arrives.",
+                checked = settings.deliveryReports, onChange = viewModel::setDeliveryReports
+            ),
+            SettingsSwitchTile(
                 id = "mms", name = "Download pictures", title = "Download picture messages", icon = AppIcons.Download,
                 summary = "A picture message downloads itself when it arrives; off, it waits for a tap in the conversation.",
                 checked = settings.autoMmsDownload, onChange = viewModel::setAutoMmsDownload

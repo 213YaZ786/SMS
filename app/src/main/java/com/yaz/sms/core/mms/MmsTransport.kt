@@ -123,6 +123,7 @@ object MmsTransport {
                     setDataUri(a.uri)
                 })
             }
+            val requireDeliveryReport = org.koin.core.context.GlobalContext.getOrNull()?.get<com.yaz.sms.data.settings.SettingsStore>()?.current?.deliveryReports ?: true
             val req = SendReq().apply {
                 recipients.forEach { addTo(EncodedStringValue(it)) }
                 date = System.currentTimeMillis() / 1000
@@ -132,15 +133,15 @@ object MmsTransport {
                 expiry = 7L * 24 * 60 * 60
                 runCatching {
                     priority = PduHeaders.PRIORITY_NORMAL
-                    // A delivery report is always asked for, as the SMS path asks: AOSP Messaging's createMmsSendReq sets
-                    // X-Mms-Delivery-Report from isDeliveryReportRequired (its delivery reports preference, on by default
-                    // for SMS), https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/sms/MmsUtils.java
-                    deliveryReport = PduHeaders.VALUE_YES
+                    // A delivery report is asked for as the SMS path asks: AOSP Messaging's createMmsSendReq sets
+                    // X-Mms-Delivery-Report from isDeliveryReportRequired (its delivery reports preference),
+                    // https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/sms/MmsUtils.java
+                    deliveryReport = if (requireDeliveryReport) PduHeaders.VALUE_YES else PduHeaders.VALUE_NO
                     readReport = PduHeaders.VALUE_NO
                 }
                 messageSize = (0 until body.partsNum).sumOf { (body.getPart(it).data?.size ?: 0).toLong() }
             }
-            val uri = MmsStore.saveOutgoing(app, recipients, body, sub, inThread, deliveryReport = true) ?: return null
+            val uri = MmsStore.saveOutgoing(app, recipients, body, sub, inThread, deliveryReport = requireDeliveryReport) ?: return null
             if (unfit.isNotEmpty()) {
                 MmsStore.setBox(app, uri, Telephony.Mms.MESSAGE_BOX_FAILED)
                 val what = if (unfit.all { ContentType.isVideoType(it.contentType) }) "video" else "attachment"

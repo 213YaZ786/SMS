@@ -31,6 +31,8 @@ data class Settings(
     val autoMmsDownload: Boolean = false,
     /** It downloads itself abroad too (roaming data can cost). */
     val autoMmsRoaming: Boolean = false,
+    /** A delivery report is asked for each SMS and MMS sent (point 68), on by default. */
+    val deliveryReports: Boolean = true,
     /**
      * Photos, films and sounds from a number in no contact shown at once,
      * as from a contact (still decoded in the isolated process); off, each

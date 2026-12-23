@@ -54,6 +54,9 @@ object SmsSender {
         // the answer stays in it, as AOSP Messaging answers in the conversation it shows.
         val thread = inThread ?: runCatching { Telephony.Threads.getOrCreateThreadId(app, address) }.getOrNull() ?: return null
         val sub = if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) subId else SubscriptionManager.getDefaultSmsSubscriptionId()
+        // The "Delivery reports" tile (point 68, on by default), as SendMessageAction hands sendMessage its
+        // requireDeliveryReport from the delivery reports preference.
+        val requireDeliveryReport = org.koin.core.context.GlobalContext.getOrNull()?.get<com.yaz.sms.data.settings.SettingsStore>()?.current?.deliveryReports ?: true
         val uri = runCatching {
             app.contentResolver.insert(
                 Telephony.Sms.CONTENT_URI,
@@ -65,8 +68,8 @@ object SmsSender {
                     put(Telephony.Sms.SEEN, 1)
                     // A delivery report is asked for, so the row waits for it: as AOSP
                     // SMSDispatcher.SmsTracker.persistSentMessageIfRequired
-                    // (frameworks/opt/telephony, googlesource) writes STATUS_PENDING.
-                    put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_PENDING)
+                    // (frameworks/opt/telephony, googlesource) writes STATUS_PENDING; none asked, none waited for.
+                    put(Telephony.Sms.STATUS, if (requireDeliveryReport) Telephony.Sms.STATUS_PENDING else Telephony.Sms.STATUS_NONE)
                     put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
                     put(Telephony.Sms.THREAD_ID, thread)
                     put(Telephony.Sms.SUBSCRIPTION_ID, sub)
@@ -76,7 +79,7 @@ object SmsSender {
         val smsManager = app.getSystemService(SmsManager::class.java).let {
             if (sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID) it.createForSubscriptionId(sub) else it
         }
-        if (!sendInternal(app, sub, address, smsManager.divideMessage(body), null, true, uri)) mark(app, uri, Telephony.Sms.MESSAGE_TYPE_FAILED)
+        if (!sendInternal(app, sub, address, smsManager.divideMessage(body), null, requireDeliveryReport, uri)) mark(app, uri, Telephony.Sms.MESSAGE_TYPE_FAILED)
         return uri
     }
 
@@ -155,9 +158,10 @@ object SmsSender {
             val timestamp = System.currentTimeMillis()
             Log.i(TAG, "SmsSender: Resending message $messageId; changed timestamp to $timestamp")
             val sub = if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) subId else SubscriptionManager.getDefaultSmsSubscriptionId()
+            val requireDeliveryReport = org.koin.core.context.GlobalContext.getOrNull()?.get<com.yaz.sms.data.settings.SettingsStore>()?.current?.deliveryReports ?: true
             val values = ContentValues().apply {
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
-                put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_PENDING)
+                put(Telephony.Sms.STATUS, if (requireDeliveryReport) Telephony.Sms.STATUS_PENDING else Telephony.Sms.STATUS_NONE)
                 put(Telephony.Sms.DATE, timestamp)
             }
             val updated = runCatching { app.contentResolver.update(messageUri, values, null, null) }.getOrDefault(0)
@@ -166,7 +170,7 @@ object SmsSender {
                 val smsManager = app.getSystemService(SmsManager::class.java).let {
                     if (sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID) it.createForSubscriptionId(sub) else it
                 }
-                if (sendInternal(app, sub, address, smsManager.divideMessage(text), null, true, messageUri)) return true
+                if (sendInternal(app, sub, address, smsManager.divideMessage(text), null, requireDeliveryReport, messageUri)) return true
                 mark(app, messageUri, Telephony.Sms.MESSAGE_TYPE_FAILED)
                 return false
             }

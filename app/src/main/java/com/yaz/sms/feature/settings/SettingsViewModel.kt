@@ -30,6 +30,9 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     fun setSpamProtection(on: Boolean) = store.update { it.copy(spamProtection = on) }
     fun setAutoMmsDownload(on: Boolean) = store.update { it.copy(autoMmsDownload = on) }
     fun setAutoMmsRoaming(on: Boolean) = store.update { it.copy(autoMmsRoaming = on) }
+    // AOSP Messaging's delivery reports preference, saved from its switch (PerSubscriptionSettingsActivity):
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/sms/MmsUtils.java#isDeliveryReportRequired
+    fun setDeliveryReports(on: Boolean) = store.update { it.copy(deliveryReports = on) }
     // The same setter as the ones above, for Signal-Android's media auto-download choice.
     fun setShowStrangerMedia(on: Boolean) = store.update { it.copy(showStrangerMedia = on) }
     fun setRichChat(on: Boolean) = store.update { it.copy(richChat = on) }
