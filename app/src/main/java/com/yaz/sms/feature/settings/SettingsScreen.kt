@@ -105,7 +105,7 @@ import com.yaz.sms.ui.theme.TEXT_SCALES
 import com.yaz.sms.ui.theme.textScaleLabel
 import org.koin.androidx.compose.koinViewModel
 
-private enum class OpenDialog { NONE, THEME, TEXT_SIZE, UPDATES, RELAY, UNDO, VANISH, SWIPE_LEFT, SWIPE_RIGHT, OWN_NUMBER, REACTION_FORMAT, OLD_CODES }
+private enum class OpenDialog { NONE, THEME, TEXT_SIZE, UPDATES, RELAY, UNDO, VANISH, SWIPE_LEFT, SWIPE_RIGHT, OWN_NUMBER, REACTION_FORMAT, OLD_CODES, LOCK }
 
 /** The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window. */
 private val CHAT = SettingsSection("chat", "Encrypted chat", AppIcons.Lock)
@@ -186,6 +186,34 @@ private fun oldCodesTile(settings: com.yaz.sms.data.settings.Settings, onClick: 
     value = settings.otpAutoDeletePolicy.label, summary = "Old codes go to the Trash.", onClick = onClick
 )
 
+// The lock's tiles, a function of their own as appearanceTiles above: the switch, then the delay while the lock is on.
+// Without a screen lock the switch is off and says why, a tap changing nothing, as "Update by itself" without Store.
+// https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsScreen.kt#L156-L160
+// https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsScreen.kt#L172-L176
+// https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsScreen.kt#L253-L258
+private fun lockTiles(
+    settings: com.yaz.sms.data.settings.Settings, canLock: Boolean, viewModel: SettingsViewModel, onClick: () -> Unit
+): List<SettingsTile> {
+    val lockAfter = when (settings.lockAfterSeconds) {
+        0 -> "As soon as you leave"
+        60 -> "1 minute after you leave"
+        else -> "${settings.lockAfterSeconds / 60} minutes after you leave"
+    }
+    return listOfNotNull(
+        SettingsSwitchTile(
+            id = "lock", name = "Lock SMS", title = "Lock SMS", icon = AppIcons.Lock,
+            summary = if (canLock) "Fingerprint, face or PIN" else "Needs a screen lock",
+            checked = settings.lock && canLock,
+            stateText = if (canLock) null else "Needs a screen lock",
+            onChange = { on -> if (canLock) viewModel.setLock(on) }
+        ),
+        if (settings.lock && canLock) SettingsActionTile(
+            id = "lockAfter", name = "Lock again", title = "Lock again", icon = AppIcons.Timer,
+            value = lockAfter, summary = lockAfter, onClick = onClick
+        ) else null
+    )
+}
+
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
     val settings by viewModel.settings.collectAsState()
@@ -222,6 +250,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         onPauseOrDispose { }
     }
     val relays by androidx.compose.runtime.produceState(emptyList<String>(), chatStatus, changes) { value = chat.relays() }
+    // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsScreen.kt#L134
+    val canLock = remember { com.yaz.sms.core.security.AppLock.possible(context) }
     // Only where the country keeps ranges for sales.
     val country = remember { SalesCalls.country(context) }
     // Shown only where the Language app is on the phone (a button whose target app is missing hides).
@@ -370,7 +400,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 summary = "Blocks screenshots in recent apps and inside the app.",
                 checked = settings.screenSecurity, advancedProtection = advancedProtection, onChange = viewModel::setScreenSecurity
             )
-        ),
+        ) + lockTiles(settings, canLock, viewModel) { dialog = OpenDialog.LOCK },
         // Frontr's About: Guide first, then the "self" switch, Updates, the version (no tile: its name and one line on the page,
         // the kit's SettingsTileText), SMS's chat engine and animated emoji, and Source code.
         // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L426-L443
@@ -576,6 +606,14 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             options = TEXT_SCALES.map { it to textScaleLabel(it) },
             selected = settings.textScale,
             onPick = viewModel::setTextScale,
+            onDismiss = { dialog = OpenDialog.NONE }
+        )
+        // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsScreen.kt#L420-L427
+        OpenDialog.LOCK -> ChoiceDialog(
+            title = "Lock again",
+            options = listOf(0 to "As soon as you leave", 60 to "1 minute after you leave", 300 to "5 minutes after you leave"),
+            selected = settings.lockAfterSeconds,
+            onPick = viewModel::setLockAfter,
             onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.UPDATES -> ChoiceDialog(

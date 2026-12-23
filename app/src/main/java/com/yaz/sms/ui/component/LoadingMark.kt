@@ -51,8 +51,8 @@ fun LoadingMark(
         ImageBitmap.imageResource(R.drawable.sms_mark_dot2),
         ImageBitmap.imageResource(R.drawable.sms_mark_dot3)
     )
-    // The launcher icon's own tone (ic_launcher_disc), so the mark is the icon by day and by night.
-    val accent = androidx.compose.ui.res.colorResource(android.R.color.system_accent1_500)
+    // The theme's primary colour, so the mark follows the theme by day and by night.
+    val accent = MaterialTheme.colorScheme.primary
     val tint = remember(accent) { ColorFilter.tint(accent, BlendMode.Modulate) }
 
     val transition = rememberInfiniteTransition(label = "typing")

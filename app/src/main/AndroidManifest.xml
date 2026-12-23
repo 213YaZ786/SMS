@@ -65,6 +65,9 @@
     <!-- Knows when Android's Advanced Protection is on, to keep Screen security, Check links and media from unknown
          numbers at their safest then (core/security/AdvancedProtection.kt). -->
     <uses-permission android:name="android.permission.QUERY_ADVANCED_PROTECTION_MODE" />
+    <!-- Locking SMS with the fingerprint, the face or the phone's PIN, through Android's own prompt.
+         https://github.com/213YaZ786/Contacts/blob/main/app/src/main/AndroidManifest.xml -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- The encrypted chat's invite, for the Contacts app when two phones touch: apps signed with the same key only. -->
     <permission
         android:name="${applicationId}.permission.INVITE"

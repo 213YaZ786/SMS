@@ -65,6 +65,13 @@ data class Settings(
      * https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
      */
     val screenSecurity: Boolean = true,
+    /**
+     * SMS behind the phone's own lock (core/security/AppLock), off by default.
+     * https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/data/settings/SettingsStore.kt#L53-L55
+     */
+    val lock: Boolean = false,
+    /** How long the app stays open after leaving it, in seconds (0: locked at once). */
+    val lockAfterSeconds: Int = 60,
     /** Where the user left the new message button, fractions of its room; below 0, its usual place. */
     val composeX: Float = -1f,
     val composeY: Float = -1f,

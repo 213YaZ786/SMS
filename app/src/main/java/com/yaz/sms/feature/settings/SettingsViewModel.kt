@@ -24,6 +24,10 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     fun setScreenSecurity(enabled: Boolean) = store.update { it.copy(screenSecurity = enabled) }
     // https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/advanced/AdvancedPrivacySettingsFragment.kt#AdvancedPrivacySettingsFragment
     fun setCallsInWebView(on: Boolean) = store.update { it.copy(callsInWebView = on) }
+    // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsViewModel.kt#setLock
+    fun setLock(on: Boolean) = store.update { it.copy(lock = on) }
+    // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/settings/SettingsViewModel.kt#setLockAfter
+    fun setLockAfter(seconds: Int) = store.update { it.copy(lockAfterSeconds = seconds) }
     fun setQuietSales(on: Boolean) = store.update { it.copy(quietSales = on) }
     // A Boolean preference set from a switch, as Fossify Messages' blockUnknownNumbers
     // (https://github.com/FossifyOrg/Messages, helpers/Config.kt and SettingsActivity.kt).

@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import com.yaz.sms.core.security.AdvancedProtection
+import com.yaz.sms.core.security.AppLock
+import com.yaz.sms.feature.main.Locked
 import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.feature.thread.ThreadScreen
@@ -28,14 +30,19 @@ class BubbleActivity : ComponentActivity() {
         // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
         // and from Android 13 the recent apps screen told to keep no picture of it, as MainActivity tells it.
         lifecycleScope.launch {
-            settings.settings.map { it.screenSecurity }.distinctUntilChanged().collect { enabled ->
+            // Held on too while the app lock is.
+            settings.settings.map { it.screenSecurity || (it.lock && AppLock.possible(this@BubbleActivity)) }.distinctUntilChanged().collect { enabled ->
                 applyScreenSecurity(this@BubbleActivity, enabled)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!enabled)
             }
         }
         setContent {
+            // The bubble shows messages too: behind the app lock as MainActivity.
+            // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/main/Locked.kt#Locked
             AppSurface {
-                ReadableScroll { ThreadScreen(threadId = thread, address = address, draft = "", onBack = { finish() }, bubble = true) }
+                Locked {
+                    ReadableScroll { ThreadScreen(threadId = thread, address = address, draft = "", onBack = { finish() }, bubble = true) }
+                }
             }
         }
     }

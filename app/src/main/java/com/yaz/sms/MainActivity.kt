@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.yaz.sms.core.security.AdvancedProtection
+import com.yaz.sms.core.security.AppLock
+import com.yaz.sms.feature.main.Locked
 import com.yaz.sms.core.security.applyScreenSecurity
 import com.yaz.sms.core.sms.Lists
 import com.yaz.sms.core.sms.OpenRequest
@@ -72,13 +74,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            AppSurface { SmsApp() }
+            // Nothing of the messages is composed while locked; what another app asked waits in OpenRequests.
+            // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/feature/main/Locked.kt#Locked
+            AppSurface { Locked { SmsApp() } }
         }
         // Screen security, Signal's one switch: FLAG_SECURE on the window (no screenshot, no recording, the recent apps
         // picture blank), and from Android 13 the recent apps screen also told to keep no picture of the app.
         // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/privacy/PrivacySettingsEntry.kt#applyScreenSecurity
         lifecycleScope.launch {
-            settings.settings.map { it.screenSecurity }.distinctUntilChanged().collect { enabled ->
+            // Held on too while the app lock is.
+            settings.settings.map { it.screenSecurity || (it.lock && AppLock.possible(this@MainActivity)) }.distinctUntilChanged().collect { enabled ->
                 applyScreenSecurity(this@MainActivity, enabled)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!enabled)
             }
