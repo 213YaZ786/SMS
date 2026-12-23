@@ -110,3 +110,5 @@ played by Lottie (Airbnb), Apache License 2.0. Links are checked before they ope
 [Public Suffix List](https://publicsuffix.org) (MPL-2.0). The video player ports
 [DoubleTapPlayerView](https://github.com/vkay94/DoubleTapPlayerView) (MIT, the player's double tap) and
 [mpv-android](https://github.com/mpv-android/mpv-android) (MIT, the player's brightness and volume drags).
+Exporting and importing messages, and the file's format, port
+[SMS Import / Export](https://github.com/tmo1/sms-ie) by Thomas More (GPL-3.0-or-later).

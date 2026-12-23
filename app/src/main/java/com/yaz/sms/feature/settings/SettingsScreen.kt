@@ -395,6 +395,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         )
     )
 
+    // Export and import of the SMS and MMS (BackupTiles.kt).
+    val backup = messageBackupTiles()
+
     // What opens a choice, a page or a link: tiles of the same grid, the value as the second line.
     val actions: Map<SettingsSection, List<SettingsActionTile>> = mapOf(
         CHAT to listOfNotNull(
@@ -465,7 +468,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     value = "Default apps", summary = "The app Android uses for messages",
                     onClick = { open(context, Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                 )
-            )
+            ) + backup
         }
     )
 
