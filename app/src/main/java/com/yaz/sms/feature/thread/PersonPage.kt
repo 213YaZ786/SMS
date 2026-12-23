@@ -1,6 +1,10 @@
 package com.yaz.sms.feature.thread
 
 import com.yaz.sms.ui.glass.glassGround
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import com.yaz.sms.core.sms.MessageNotifier
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +88,8 @@ fun PersonPage(
     onName: (String) -> Unit,
     /** A group's picture, members, leaving and mentions (Delta Chat Android's group profile); null for one person. */
     groupTools: GroupTools? = null,
+    /** The conversation, for its notification settings; null when there is none yet. */
+    threadId: Long? = null,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -228,6 +234,7 @@ fun PersonPage(
                             if (digits && NumberActions.canShowCalls(context)) Row(AppIcons.Recents, "Calls with them") { NumberActions.showCalls(context, address) }
                             onBackground?.let { open -> Row(AppIcons.Palette, "Background") { open() } }
                             onStarred?.let { open -> Row(AppIcons.Star, "Starred messages") { open() } }
+                            threadId?.let { thread -> Row(AppIcons.NotificationsOn, "Notifications") { onOptionsItemViewClicked(context, thread, listOf(name)) } }
                             // The person's look is kept by the Contacts app: the row shows only when it is ours and on the phone.
                             if (!group && contactId != null && contactId > 0 && Sisters.packages("contacts").any { Sisters.isOurs(context, it) }) {
                                 Row(AppIcons.Vibration, "Vibration") { com.yaz.sms.core.dial.ContactLook.openInContacts(context, contactId) }
@@ -330,6 +337,23 @@ fun PersonPage(
             }
         }
     }
+}
+
+/**
+ * The conversation's notification settings, as PeopleAndOptionsFragment.onOptionsItemViewClicked: its channel made,
+ * then Android's page of the app's notifications, where it is set. SETTING_BLOCKED is the page's Block card.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/conversationsettings/PeopleAndOptionsFragment.java#L125-L141
+ */
+internal fun onOptionsItemViewClicked(context: android.content.Context, conversationId: Long, participantsNames: List<String>) {
+    MessageNotifier.createNotificationChannelGroup(context, MessageNotifier.CONVERSATION_GROUP_NAME, "Messages")
+    MessageNotifier.createNotificationChannel(context,
+        conversationId.toString(),
+        participantsNames.joinToString(", "),
+        NotificationManager.IMPORTANCE_HIGH,
+        MessageNotifier.CONVERSATION_GROUP_NAME)
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+    intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    context.startActivity(intent)
 }
 
 // One card of the page, listed before it is drawn so the names can be measured: the shape of PersonActionSpec in

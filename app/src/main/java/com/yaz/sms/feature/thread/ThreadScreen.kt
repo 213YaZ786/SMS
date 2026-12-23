@@ -945,6 +945,7 @@ private fun ThreadContent(
         stranger = { m -> index.find(T9.clean(m.address)) == null },
         holdMedia = { m -> !prefs.showStrangerMedia && m.box == MessageBox.RECEIVED && index.find(T9.clean(m.address)) == null },
         calls = calls,
+        threadId = thread,
         onBackground = if (thread != null && appLook != null) ({ backgroundOpen = true }) else null,
         onEncryption = { encryptionOpen = true },
         onStarred = if (thread != null) ({ showPerson(false); starredOpen = true }) else null,

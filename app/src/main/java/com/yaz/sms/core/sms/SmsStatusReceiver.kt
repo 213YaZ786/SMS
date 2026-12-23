@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
+import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
@@ -112,6 +113,8 @@ class SmsStatusReceiver : BroadcastReceiver() {
         // Defined by platform, but no constant provided. See docs for SmsManager.sendTextMessage.
         const val EXTRA_ERROR_CODE = "errorCode"
         const val NO_ERROR_CODE = -1
+        private const val MMS_REQUEST_SUCCEEDED = 0
+        private const val MMS_REQUEST_MANUAL_RETRY = 2
         private const val TAG = "SmsStatus"
 
         /** The tally of every message with parts out: the key is the message's place in the store. */
@@ -130,6 +133,38 @@ class SmsStatusReceiver : BroadcastReceiver() {
         /** A message sent again as the same row starts a new tally. */
         fun forget(requestId: Uri) {
             pendingMessageMap.remove(requestId)
+        }
+
+        /**
+         * The outcome of a message, as ProcessSentMessageAction.processResult: a failure to an emergency number is
+         * told at once with the advice to call, then the row's status is updated and the failure shown. The source's
+         * messageId is the row's place in the store here; its isSms is always true (a picture message's result is
+         * MmsTransport.onResult); no resend window nor automatic retry (a failed message is sent again by hand);
+         * markMessageFailedEmergencyNumber has no status of its own in Android's store.
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/datamodel/action/ProcessSentMessageAction.java#L201-L289
+         */
+        private fun processResult(context: Context, messageId: Uri, status: Int, firstFailure: Boolean) {
+            val message = MessageNotifier(context)
+            val failed = status != MMS_REQUEST_SUCCEEDED
+
+            // We have special handling for when a message to an emergency number fails. In this case,
+            // we notify immediately of any failure, and instruct the user to try calling the emergency number instead.
+            if (status != MMS_REQUEST_SUCCEEDED && firstFailure) {
+                val conversationId = message.threadOf(messageId)
+                val recipients = conversationId?.let { message.participantsOf(it) }.orEmpty()
+                for (recipient in recipients) {
+                    @Suppress("DEPRECATION")
+                    if (PhoneNumberUtils.isEmergencyNumber(recipient)) {
+                        message.notifyEmergencySmsFailed(recipient, conversationId!!)
+                        break
+                    }
+                }
+            }
+
+            // Update the message status. Sent only where the row is not failed: a message whose early part failed
+            // stays failed.
+            SmsSender.mark(context, messageId, if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT, unlessFailed = !failed)
+            if (failed && firstFailure) message.failed(messageId)
         }
 
         /**
@@ -166,11 +201,9 @@ class SmsStatusReceiver : BroadcastReceiver() {
                 if (finished) pendingMessageMap.remove(requestId)
             }
             if (resultCode != Activity.RESULT_OK) {
-                SmsSender.mark(context, requestId, Telephony.Sms.MESSAGE_TYPE_FAILED)
-                if (firstFailure) MessageNotifier(context).failed(requestId)
+                processResult(context, requestId, MMS_REQUEST_MANUAL_RETRY, firstFailure)
             } else if (finished && clean) {
-                // Only where the row is not failed: a message whose early part failed stays failed.
-                SmsSender.mark(context, requestId, Telephony.Sms.MESSAGE_TYPE_SENT, unlessFailed = true)
+                processResult(context, requestId, MMS_REQUEST_SUCCEEDED, false)
             }
         }
 

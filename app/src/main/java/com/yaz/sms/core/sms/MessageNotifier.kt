@@ -2,6 +2,7 @@ package com.yaz.sms.core.sms
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -94,7 +95,8 @@ class MessageNotifier(private val context: Context) {
             style.addMessage(Markup.plain(Effects.plain(SmsReactions.plain(body))), date, author)
         }
         val code = Codes.find(unread.last().second)
-        val builder = NotificationCompat.Builder(context, channelOf(address))
+        // A conversation whose notification settings were opened has its own channel.
+        val builder = NotificationCompat.Builder(context, getNotificationChannel(context, threadId.toString())?.id ?: channelOf(address))
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -281,7 +283,8 @@ class MessageNotifier(private val context: Context) {
         val sender = Person.Builder().setName(name).setKey(phone).setIcon(Faces.of(context, phone, name)).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
             .addMessage(Markup.plain(Effects.plain(text)), System.currentTimeMillis(), sender)
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        // The conversation's own channel, as show() takes it.
+        val builder = NotificationCompat.Builder(context, getNotificationChannel(context, thread.toString())?.id ?: CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -301,6 +304,30 @@ class MessageNotifier(private val context: Context) {
                 .build()
         )
         post(thread.toInt(), builder.build())
+    }
+
+    /**
+     * A message to an emergency number that did not leave: told at once, to call instead.
+     * The warning colour of line1 and the message_failure sound of the source are not set (no fixed colour, the
+     * channel's sound).
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/datamodel/BugleNotifications.java#L1094-L1130
+     */
+    fun notifyEmergencySmsFailed(emergencyNumber: String, conversationId: Long) {
+        val line1 = "Message to $emergencyNumber not sent"
+        val line2 = "Please make a voice call to emergency services. Your text message to $emergencyNumber could not be delivered at this time."
+        val destinationIntent = open(conversationId, emergencyNumber)
+
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+        builder.setTicker(line1)
+            .setContentTitle(line1)
+            .setContentText(line2)
+            .setStyle(NotificationCompat.BigTextStyle(builder).bigText(line2))
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentIntent(destinationIntent)
+
+        val tag = context.packageName + ":emergency_sms_error"
+
+        post(MSG_SEND_ERROR, builder.build(), tag)
     }
 
     /** A message the network refused, SMS or picture message: a tap opens its conversation, to try again. */
@@ -336,7 +363,7 @@ class MessageNotifier(private val context: Context) {
      * participants are the thread's recipients in Android's store.
      * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/MessageNotificationState.java#scanFirstNames
      */
-    private fun participantsOf(conversationId: Long): List<String> = runCatching {
+    internal fun participantsOf(conversationId: Long): List<String> = runCatching {
         val participantsData = ArrayList<String>()
         context.contentResolver.query(
             Uri.parse("content://mms-sms/conversations?simple=true"), arrayOf("recipient_ids"),
@@ -443,7 +470,7 @@ class MessageNotifier(private val context: Context) {
      * messageData of the cursor row and takes its conversationId.
      * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/MessageNotificationState.java#checkFailedMessages
      */
-    private fun threadOf(uri: Uri): Long? = runCatching {
+    internal fun threadOf(uri: Uri): Long? = runCatching {
         context.contentResolver.query(uri, arrayOf(Telephony.Sms.THREAD_ID), null, null, null)?.use { messageDataCursor ->
             if (messageDataCursor.moveToFirst()) messageDataCursor.getLong(0) else null
         }
@@ -567,6 +594,7 @@ class MessageNotifier(private val context: Context) {
         private const val CLASS_ZERO_TAG = "classzero"
         private const val CLASS_ZERO_SLOTS = 20
         private const val PICTURE_ID = -3
+        private const val MSG_SEND_ERROR = 1
         private const val TAG = "MessageNotifier"
 
         /** AOSP's MAX_CHARACTERS_IN_GROUP_NAME: a group's name is cut beyond it in a notification. */
@@ -596,6 +624,50 @@ class MessageNotifier(private val context: Context) {
          * of the system notification volume (BugleNotifications).
          */
         private const val OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME = 0.25f
+
+        /** A conversation's own notification channel carries its id (NotificationsUtil). */
+        const val CONVERSATION_GROUP_NAME = "conversation_group"
+
+        /**
+         * A channel created once, never changed after (the user's choices on Android's page are kept).
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/util/NotificationsUtil.java#L37-L51
+         */
+        fun createNotificationChannel(context: Context, id: String, title: String, priority: Int, groupId: String?) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val existing = manager.getNotificationChannel(id)
+            if (existing != null) {
+                return
+            }
+
+            val newChannel = NotificationChannel(id, title, priority)
+            newChannel.enableLights(true)
+            if (groupId != null) {
+                newChannel.group = groupId
+            }
+            manager.createNotificationChannel(newChannel)
+        }
+
+        /**
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/util/NotificationsUtil.java#L58-L69
+         */
+        fun createNotificationChannelGroup(context: Context, id: String, title: String) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val existing = manager.getNotificationChannelGroup(id)
+            if (existing != null) {
+                return
+            }
+
+            val newChannelGroup = NotificationChannelGroup(id, title)
+            manager.createNotificationChannelGroup(newChannelGroup)
+        }
+
+        /**
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/util/NotificationsUtil.java#L71-L74
+         */
+        fun getNotificationChannel(context: Context, id: String): NotificationChannel? {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.getNotificationChannel(id)
+        }
 
         fun clearVisibleThread() {
             visibleThread = -1L

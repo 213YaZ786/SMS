@@ -1,4 +1,4 @@
 New
-App lock. Export and import your messages. Left-handed. Archive and Delete in a conversation. MMS subject. Delivery reports switch. Unknown senders filter. Old codes to Trash. SIM kept per conversation. Voice to text.
+App lock. Export and import your messages. Left-handed. Archive and Delete in a conversation. MMS subject. Delivery reports switch. Unknown senders filter. Old codes to Trash. SIM kept per conversation. Voice to text. Notification settings per conversation. Alert when a message to an emergency number fails.
 Security
 An imported file is checked whole before anything is written.
