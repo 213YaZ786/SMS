@@ -72,11 +72,12 @@ class GlassLook(
     val quiet: Boolean = false,
     /**
      * With [quiet], the zones keep GlassZone's own shader (the ground bent at their edge) under quietFill instead of one flat
-     * tint: Dialer's clear cards, every app's by default.
+     * tint: Dialer's clear cards, every app's by default. A look built by hand with its own tint keeps that flat fill
+     * unless it says otherwise; the window's look comes from glassLookOf or rememberGlassLook, whose defaults stay true.
      * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/theme/DialerSurface.kt#DialerSurface
      * not ported: DialerSurface (platform: each app draws its own surface)
      */
-    val liquidZones: Boolean = true
+    val liquidZones: Boolean = false
 )
 
 val LocalGlass = staticCompositionLocalOf<GlassLook?> { null }

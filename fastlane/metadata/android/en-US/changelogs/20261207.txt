@@ -3,3 +3,4 @@ The conversation cards, Settings and the contact page are clear glass, as in Dia
 Menus, tiles, buttons and videos move with Material's own animations.
 Fixes
 The contact page no longer fades under the status bar.
+A chosen tile is clearly filled, whatever the phone's colours.

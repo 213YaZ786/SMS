@@ -61,8 +61,8 @@ class MotionOnSchemeTest {
         Kept("ui/component/HoldMenu.kt", "250, easing", "the menu's close fade, SystemUI's", "https://github.com/LineageOS/android_frameworks_base/blob/lineage-24.0/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java#startAnimation"),
         Kept("ui/component/GlassVideo.kt", "DURATION_FOR_", "media3's controls: a 250 ms fade, the bottom bar by its height", "https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#PlayerControlViewLayoutManager"),
         Kept("ui/component/GlassVideo.kt", "POSITION_EVERY_MS", "the seek thumb glides between two readings of the position", "https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlView.java#updateProgress"),
-        Kept("ui/effects/ScreenEffect.kt", "tween", "a drawn effect's own clock", "the user, 2026-12-23"),
-        Kept("ui/effects/ScreenEffect.kt", "animateTo(", "a drawn effect's own clock", "the user, 2026-12-23")
+        Kept("ui/effects/ScreenEffect.kt", "tween", "a drawn effect's own linear clock, which a spring would warp", "https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme"),
+        Kept("ui/effects/ScreenEffect.kt", "animateTo(", "a drawn effect's own linear clock, which a spring would warp", "https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme")
     )
 
     private val call = Regex(
