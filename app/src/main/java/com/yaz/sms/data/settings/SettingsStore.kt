@@ -92,6 +92,16 @@ data class Settings(
      * Spam protection.
      */
     val spamProtection: Boolean = true,
+    /** A number in no contact that the user never wrote to goes apart and notifies without sound (Unknown). */
+    val filterUnknown: Boolean = false,
+    /** When code messages go to the Trash (OldCodes). */
+    val otpAutoDeletePolicy: com.yaz.sms.core.sms.OtpAutoDeletePolicy = com.yaz.sms.core.sms.OtpAutoDeletePolicy.NEVER,
+    /** The old codes already moved, thread id to the date of its newest message: one restored stays. */
+    val oldCodesMoved: Map<Long, Long> = emptyMap(),
+    /** The SIM last picked in a conversation, thread id to subscription id. */
+    val simPicks: Map<Long, Int> = emptyMap(),
+    /** A recorded voice message is written out into the composer instead of being sent as sound (Language). */
+    val voiceToText: Boolean = false,
     /** Conversations pinned on top, by thread id. */
     val pinned: List<Long> = emptyList(),
     /** Conversations put away, thread id to when: out of the list until a newer message comes. */

@@ -159,7 +159,13 @@ fun Composer(
     tiles: AttachTilesState,
     /** The subject of the message being written, null while its line is closed; no state, no Subject in the +. */
     subject: MutableState<String?>? = null,
-    onSend: (String, Int, List<Attachment>) -> Boolean
+    onSend: (String, Int, List<Attachment>) -> Boolean,
+    /** Two SIMs: the one the user last picked in this conversation, else the SIM of its last message; kept on a pick. */
+    simPicked: Int? = null,
+    lastSubId: Int? = null,
+    onSimPicked: (Int) -> Unit = {},
+    /** Voice to text: a take written out, null or blank when it could not be; null here when the setting is off. */
+    writeOut: (suspend (Uri) -> String?)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -211,7 +217,20 @@ fun Composer(
         }
     }
     val sims = remember { activeSims(context) }
-    var simIndex by rememberSaveable { mutableIntStateOf(sims.indexOfFirst { it.subscriptionId == SubscriptionManager.getDefaultSmsSubscriptionId() }.coerceAtLeast(0)) }
+    // Picked here since the composer opened; before that, the pick remembered for this conversation or its last message.
+    var pickedSim by rememberSaveable { mutableIntStateOf(SubscriptionManager.INVALID_SUBSCRIPTION_ID) }
+    // Read live by the recording's callbacks too.
+    val simIndex by rememberUpdatedState(
+        getDefaultSelfParticipant(
+            sims.map { it.subscriptionId },
+            pickedSim.takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID } ?: simPicked,
+            lastSubId,
+            SubscriptionManager.getDefaultSmsSubscriptionId()
+        )
+    )
+    // Voice to text: set by the screen only when the setting is on and Language is there.
+    val writeOutNow by rememberUpdatedState(writeOut)
+    var writing by remember { mutableIntStateOf(0) }
     // What goes with the text survives the screen being recreated: saved as each Uri and type.
     var attachments by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf<List<Attachment>>(emptyList()) }
     // DraftMessageData.addAttachments: each one through addOneAttachmentNoNotify (duplicates, the limit, one film),
@@ -435,7 +454,9 @@ fun Composer(
             override fun sendVoiceNote(file: File) {
                 val sub = sims.getOrNull(simIndex)?.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
                 val uri = runCatching { FileProvider.getUriForFile(context, context.packageName + ".mms", file) }.getOrNull() ?: return
-                if (onSendNow("", sub, listOf(Attachment(uri, "audio/mp4")))) haptics.done() else haptics.reject()
+                // Voice to text: nothing goes yet, the take is written out into the field.
+                if (writeOutNow != null) saveEphemeralVoiceNoteDraft(file)
+                else if (onSendNow("", sub, listOf(Attachment(uri, "audio/mp4")))) haptics.done() else haptics.reject()
             }
 
             override fun cancelEphemeralVoiceNoteDraft(file: File) {
@@ -444,7 +465,22 @@ fun Composer(
 
             override fun saveEphemeralVoiceNoteDraft(file: File) {
                 val uri = runCatching { FileProvider.getUriForFile(context, context.packageName + ".mms", file) }.getOrNull() ?: return
-                addNow(listOf(Attachment(uri, "audio/mp4")))
+                val attachment = Attachment(uri, "audio/mp4")
+                // Attached first, so nothing is lost if it cannot be written out.
+                addNow(listOf(attachment))
+                val writeOutOnce = writeOutNow ?: return
+                val attached = attachment in attachments
+                writing++
+                if (state.text.isNotEmpty()) showToastAtBottom("Writing it out…")
+                scope.launch {
+                    val words = try { writeOutOnce(uri) } finally { writing-- }
+                    // Nothing written out, or the recording sent or removed meanwhile: left as it is.
+                    if (words.isNullOrBlank() || (attached && attachment !in attachments)) return@launch
+                    attachments = attachments - attachment
+                    val now = state.text.toString()
+                    state.setTextAndPlaceCursorAtEnd(if (now.isBlank()) words else now.trimEnd() + " " + words)
+                    haptics.done()
+                }
             }
 
             override fun onRecorderUnavailable() {
@@ -765,8 +801,9 @@ fun Composer(
             if (sims.size > 1 && recording == null) {
                 FloatingPane(shape = CircleShape, onClick = {
                     haptics.tick()
-                    simIndex = (simIndex + 1) % sims.size
-                }, modifier = Modifier.defaultMinSize(52.dp, 52.dp)) {
+                    pickedSim = sims[(simIndex + 1) % sims.size].subscriptionId
+                    onSimPicked(pickedSim)
+                },modifier = Modifier.defaultMinSize(52.dp, 52.dp)) {
                     // A round of 52 dp that grows with its words (labelSmall at 14 sp, the 200 % font): a minimum, never a
                     // size (requests.md point 37), as the unread badge's round in this app.
                     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Type.kt#Typography
@@ -920,7 +957,7 @@ fun Composer(
                 val styleToggle = effectsCarried && text.isNotEmpty()
                 val inField = quickCamera || styleToggle || laterReady
                 Box(Modifier.weight(1f).padding(start = 18.dp, end = if (inField) 0.dp else 18.dp, top = 15.dp, bottom = 15.dp)) {
-                    val hint = if (locating) "Finding where you are…" else if (lost) "Not found: is location on?" else if (attachments.isNotEmpty()) "Add a message, or send" else if (armed != null) "Your message, with its effect" else "Message"
+                    val hint = if (writing > 0) "Writing it out…" else if (locating) "Finding where you are…" else if (lost) "Not found: is location on?" else if (attachments.isNotEmpty()) "Add a message, or send" else if (armed != null) "Your message, with its effect" else "Message"
                     if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val faded = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     val mentionInk = MaterialTheme.colorScheme.primary
@@ -1316,6 +1353,16 @@ private fun keepFromKeyboard(context: android.content.Context, uri: android.net.
 }.getOrElse { Pair(null, "Could not read this picture") }
 
 /** The SIMs in use, when the phone may be asked; one or none otherwise. */
+/**
+ * The place among the SIMs a composer starts on: the conversation's self participant ([selfId], the SIM last picked in
+ * it, else [subId] of its last message), else the default self participant. One SIM: that one.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/datamodel/data/ConversationData.java#getDefaultSelfParticipant
+ */
+internal fun getDefaultSelfParticipant(mSelfParticipantsData: List<Int>, selfId: Int?, subId: Int?, defaultSubId: Int): Int {
+    fun getSelfParticipantById(selfId: Int?): Int? = mSelfParticipantsData.indexOf(selfId).takeIf { it >= 0 }
+    return getSelfParticipantById(selfId) ?: getSelfParticipantById(subId) ?: getSelfParticipantById(defaultSubId) ?: 0
+}
+
 private fun activeSims(context: android.content.Context): List<SubscriptionInfo> {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return emptyList()
     return runCatching { context.getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())

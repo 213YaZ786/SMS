@@ -66,8 +66,10 @@ class MessageNotifier(private val context: Context) {
         // The quiet sales senders and the spam, for every arrival (SMS, MMS, chat), in one place.
         if (!getNotificationState(threadId, unread.last().first, unread.last().second, subscription)) return
         val address = unread.last().first
+        // An unknown sender's message with no code: shown without sound (Unknown).
+        val quiet = unknownSender(threadId, address, unread.last().second)
         // Seen arriving at the top of the list: the soft sound and no notification, as AOSP's processAndSend.
-        if (isNewMessageObservable(threadId)) {
+        if (!quiet && isNewMessageObservable(threadId)) {
             playObservableConversationNotificationSound(address)
             return
         }
@@ -99,6 +101,7 @@ class MessageNotifier(private val context: Context) {
             .setContentIntent(open(threadId, address))
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
+            .setSilent(quiet)
             .setWhen(unread.last().third)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
@@ -269,7 +272,8 @@ class MessageNotifier(private val context: Context) {
             return
         }
         if (!getNotificationState(thread, phone, text, SubscriptionManager.INVALID_SUBSCRIPTION_ID)) return
-        if (isNewMessageObservable(thread)) {
+        val quiet = unknownSender(thread, phone, text)
+        if (!quiet && isNewMessageObservable(thread)) {
             playObservableConversationNotificationSound(phone)
             return
         }
@@ -282,6 +286,7 @@ class MessageNotifier(private val context: Context) {
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(open(thread, phone))
+            .setSilent(quiet)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_sms).setContentTitle("New message").build())
@@ -461,6 +466,18 @@ class MessageNotifier(private val context: Context) {
             return false
         }
         return true
+    }
+
+    /**
+     * "Filter unknown senders" for an arrival, tested as getNotificationState tests quiet sales: true when the setting is
+     * on, the sender is no contact, nothing was sent in the conversation and the message holds no code (rawCategorize).
+     * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/core/sms/MessageNotifier.kt#getNotificationState
+     */
+    private fun unknownSender(conversationId: Long, mAuthorFullName: String, mContent: String): Boolean {
+        val state = GlobalContext.getOrNull() ?: return false
+        val convInfo = state.get<SettingsStore>().current
+        if (!convInfo.filterUnknown || context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        return rawCategorize(mAuthorFullName, mContent, { ContactLookup.isContact(context, it) }, SpamJudge.sentIn(context, conversationId) > 0) == Category.UNKNOWN
     }
 
     /**

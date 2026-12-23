@@ -129,6 +129,21 @@ class SettingsBothWaysTest {
         assertEquals(com.yaz.sms.ui.component.OneHandedMode.END, store.current.oneHandedMode)
     }
 
+    // Unknown senders off by default, both ways from its tile; Old codes on Never; Voice to text hidden without Language.
+    @Test
+    fun unknownSendersOldCodesAndVoiceTiles() {
+        settingsPage("Messages")
+        assertFalse(store.current.filterUnknown)
+        assertTrue(says("Filter unknown senders", "Off"))
+        tap("Filter unknown senders")
+        assertTrue(store.current.filterUnknown)
+        tap("Filter unknown senders")
+        assertFalse(store.current.filterUnknown)
+        assertEquals(com.yaz.sms.core.sms.OtpAutoDeletePolicy.NEVER, store.current.otpAutoDeletePolicy)
+        assertTrue(shows("Delete old codes"))
+        assertFalse(shows("Voice to text"))
+    }
+
     // Signal's applyScreenSecurity on a window: FLAG_SECURE on, then off.
     @Test
     fun screenSecurityOnTheWindowBothWays() {

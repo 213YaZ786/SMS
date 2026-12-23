@@ -55,6 +55,11 @@ class MainActivity : ComponentActivity() {
             // cutoffTimestamp) leaves the Trash first, so the sweep never deletes the old messages of a
             // conversation in use. If the store cannot be read, nothing is swept today.
             if (!messages.canRead()) return@launch
+            // Old code messages to the Trash first (core/sms/OldCodes).
+            val starred = org.koin.java.KoinJavaComponent.get<com.yaz.sms.data.settings.StarStore>(com.yaz.sms.data.settings.StarStore::class.java).stars.value.keys
+            runCatching {
+                com.yaz.sms.core.sms.OtpAutoDeleteWorker({ com.yaz.sms.data.sms.Messages.messagesOlderThan(this@MainActivity, it, starred) }, trash, settings).doWork()
+            }
             val conversationId = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                 messages.loaded.first { it }
                 messages.conversations.value

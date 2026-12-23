@@ -4,7 +4,7 @@ import com.yaz.sms.data.settings.Trashed
 import com.yaz.sms.data.sms.Conversation
 
 /** Which conversations the list shows. */
-enum class Filter { ALL, UNREAD, SPAM, ARCHIVED, TRASH }
+enum class Filter { ALL, UNREAD, SPAM, UNKNOWN, ARCHIVED, TRASH }
 
 /** How the list of conversations is put together, apart from the screen. */
 object Lists {
@@ -33,20 +33,24 @@ object Lists {
     /**
      * The conversations of [filter], pinned ones first, then newest first. The threads in [spam]
      * leave the main list and the unread ones for Spam, as Google Messages keeps its Spam & blocked
-     * apart from the inbox (https://support.google.com/messages/answer/9061432).
+     * apart from the inbox (https://support.google.com/messages/answer/9061432). The threads in [unknown]
+     * (Unknown senders) leave them the same way; one that is also spam stays in Spam.
      */
     fun shown(
         all: List<Conversation>, filter: Filter, pinned: List<Long>, archived: Map<Long, Long>,
         trashed: Map<Long, Trashed> = emptyMap(),
-        spam: Set<Long> = emptySet()
+        spam: Set<Long> = emptySet(),
+        unknown: Set<Long> = emptySet()
     ): List<Conversation> {
         val kept = all.filter { c ->
             val gone = isTrashed(c, trashed)
-            val away = c.threadId in spam
+            val strange = c.threadId in unknown && c.threadId !in spam
+            val away = c.threadId in spam || strange
             when (filter) {
                 Filter.ALL -> !isArchived(c, archived) && !gone && !away
                 Filter.UNREAD -> c.unread > 0 && !isArchived(c, archived) && !gone && !away
-                Filter.SPAM -> away && !isArchived(c, archived) && !gone
+                Filter.SPAM -> c.threadId in spam && !isArchived(c, archived) && !gone
+                Filter.UNKNOWN -> strange && !isArchived(c, archived) && !gone
                 Filter.ARCHIVED -> isArchived(c, archived) && !gone
                 Filter.TRASH -> gone
             }

@@ -196,8 +196,20 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             }
         }
     }
+    // Unknown senders (core/sms/Unknown): nobody is unknown until the contacts are read, or without their permission.
+    val bookLoaded by book.loaded.collectAsState()
+    val unknownThreads: Set<Long> = remember(all, index, bookLoaded, settings.filterUnknown) {
+        if (!settings.filterUnknown || !bookLoaded || !book.canRead()) emptySet() else buildSet {
+            val contactLookup = com.yaz.sms.core.sms.ContactLookup { index.find(T9.clean(it)) != null }
+            for (c in all) {
+                val sent = c.sent > 0 || c.fromMe
+                if (c.addresses.all { com.yaz.sms.core.sms.rawCategorize(it, "", contactLookup, sent) == com.yaz.sms.core.sms.Category.UNKNOWN }) add(c.threadId)
+            }
+        }
+    }
     // Everything together, SMS and chat; the archive behind its button.
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    if (filter == Filter.UNKNOWN && !settings.filterUnknown) filter = Filter.ALL
     var query by rememberSaveable { mutableStateOf("") }
 
     fun nameOf(c: Conversation): String? =
@@ -232,12 +244,12 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     }
     // Names, numbers and the newest message first, then the conversations only an older message matches (with the
     // words found, which stand under the name in place of the last message).
-    val searched = remember(all, filter, settings.pinned, settings.archived, trashed, query, index, spamThreads, bodies) {
+    val searched = remember(all, filter, settings.pinned, settings.archived, trashed, query, index, spamThreads, unknownThreads, bodies) {
         // Case and accents folded as the new message picker does (People.plain), a number found with or without spaces (T9.clean).
         val q = People.plain(query.trim())
         val digits = if (query.any(Char::isLetter)) "" else T9.clean(query.filterNot(Char::isWhitespace)).filter(Char::isDigit)
         // The pins stay in the order the user pinned them.
-        val listed = Lists.shown(all, filter, settings.pinned, settings.archived, trashed = trashed, spam = spamThreads)
+        val listed = Lists.shown(all, filter, settings.pinned, settings.archived, trashed = trashed, spam = spamThreads, unknown = unknownThreads)
             .let { list -> list.filter { it.threadId in settings.pinned }.sortedBy { settings.pinned.indexOf(it.threadId) } + list.filterNot { it.threadId in settings.pinned } }
         if (q.isEmpty()) Pair(listed, emptyMap<Long, com.yaz.sms.data.sms.Found>())
         else {
@@ -262,8 +274,12 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         all.count { it.threadId in spamThreads && !Lists.isArchived(it, settings.archived) && !Lists.isTrashed(it, trashed) }
     }
     // What the Unread entry of the filter menu would show, the same rule as the list.
-    val unreadCount = remember(all, settings.pinned, settings.archived, trashed, spamThreads) {
-        Lists.shown(all, Filter.UNREAD, settings.pinned, settings.archived, trashed = trashed, spam = spamThreads).size
+    val unreadCount = remember(all, settings.pinned, settings.archived, trashed, spamThreads, unknownThreads) {
+        Lists.shown(all, Filter.UNREAD, settings.pinned, settings.archived, trashed = trashed, spam = spamThreads, unknown = unknownThreads).size
+    }
+    // The unread conversations among the unknown senders, on their entry.
+    val unknownCount = remember(all, settings.archived, trashed, spamThreads, unknownThreads) {
+        Lists.shown(all, Filter.UNKNOWN, emptyList(), settings.archived, trashed = trashed, spam = spamThreads, unknown = unknownThreads).count { it.unread > 0 }
     }
     // Conversations the store no longer holds leave the Trash's list.
     androidx.compose.runtime.LaunchedEffect(all) {
@@ -539,7 +555,7 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
     // Spam is a place of its own (Google Messages' Spam & blocked).
     val inSpam = filter == Filter.SPAM
     // The Archive, the Trash and Spam are places side by side, away from the inbox.
-    val apart = archive || inTrash || inSpam
+    val apart = archive || inTrash || inSpam || filter == Filter.UNKNOWN
     // One line at the top (the user, 2026-10-16): the search behind a magnifier that
     // opens into the field, as Material 3's search from an app bar icon, and one
     // Unread toggle; no title on the list, as Google Messages shows none.
@@ -641,6 +657,8 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                     unreadCount = unreadCount,
                     spamCount = spamCount,
                     spamOn = settings.spamProtection,
+                    unknownCount = unknownCount,
+                    unknownOn = settings.filterUnknown,
                     onFilter = {
                         picked = null
                         filter = it
@@ -824,6 +842,7 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                     filter == Filter.ARCHIVED -> "Nothing in the archive"
                     filter == Filter.TRASH -> "Trash is empty"
                     filter == Filter.SPAM -> "No spam"
+                    filter == Filter.UNKNOWN -> "No unknown senders"
                     else -> "No messages yet"
                 },
                 message = when {
@@ -832,11 +851,13 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                     filter == Filter.ALL -> "Write to someone with the button below."
                     filter == Filter.TRASH -> "Conversations you trash stay here 30 days."
                     inSpam -> "Report a conversation as spam to put it here."
+                    filter == Filter.UNKNOWN -> "Messages from numbers not in your contacts show here."
                     else -> "Archive a conversation with a long press; it comes back with its next message."
                 },
                 icon = when (filter) {
                     Filter.TRASH -> AppIcons.Delete
                     Filter.SPAM -> AppIcons.Report
+                    Filter.UNKNOWN -> AppIcons.Person
                     else -> AppIcons.Message
                 },
                 actionLabel = "Show all".takeIf { filtered != null && query.isBlank() },
@@ -1431,6 +1452,8 @@ private fun FilterMenu(
     unreadCount: Int,
     spamCount: Int,
     spamOn: Boolean,
+    unknownCount: Int,
+    unknownOn: Boolean,
     onClick: (Filter) -> Unit
 ) {
     GlassMenu(expanded = expanded, onDismissRequest = onDismissRequest, contentOffset = CapsuleMenuOffset) {
@@ -1446,6 +1469,10 @@ private fun FilterMenu(
             if (spamOn) SelectableDropdownMenuItem(
                 selected = filter == Filter.SPAM, onClick = { onClick(Filter.SPAM) }, text = "Spam",
                 count = spamCount.takeIf { it > 0 }
+            )
+            if (unknownOn) SelectableDropdownMenuItem(
+                selected = filter == Filter.UNKNOWN, onClick = { onClick(Filter.UNKNOWN) }, text = "Unknown senders",
+                count = unknownCount.takeIf { it > 0 }
             )
             SelectableDropdownMenuItem(selected = filter == Filter.TRASH, onClick = { onClick(Filter.TRASH) }, text = "Trash")
         }
@@ -1466,7 +1493,9 @@ internal fun FilterCapsule(
     spamOn: Boolean,
     onFilter: (Filter) -> Unit,
     onSearch: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    unknownCount: Int = 0,
+    unknownOn: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     AppBarWithSearch(
@@ -1478,6 +1507,7 @@ internal fun FilterCapsule(
                         Filter.UNREAD -> AppIcons.MarkUnread
                         Filter.ARCHIVED -> AppIcons.Archive
                         Filter.SPAM -> AppIcons.Report
+                        Filter.UNKNOWN -> AppIcons.Person
                         Filter.TRASH -> AppIcons.Delete
                         Filter.ALL -> AppIcons.Message
                     },
@@ -1485,6 +1515,7 @@ internal fun FilterCapsule(
                         Filter.UNREAD -> "Unread"
                         Filter.ARCHIVED -> "Archive"
                         Filter.SPAM -> "Spam"
+                        Filter.UNKNOWN -> "Unknown"
                         Filter.TRASH -> "Trash"
                         Filter.ALL -> "All"
                     },
@@ -1496,6 +1527,7 @@ internal fun FilterCapsule(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                     filter = filter, unreadCount = unreadCount, spamCount = spamCount, spamOn = spamOn,
+                    unknownCount = unknownCount, unknownOn = unknownOn,
                     onClick = {
                         expanded = false
                         onFilter(it)

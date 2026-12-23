@@ -28,6 +28,11 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     // A Boolean preference set from a switch, as Fossify Messages' blockUnknownNumbers
     // (https://github.com/FossifyOrg/Messages, helpers/Config.kt and SettingsActivity.kt).
     fun setSpamProtection(on: Boolean) = store.update { it.copy(spamProtection = on) }
+    // Setters as setSpamProtection, for the unknown senders, the old codes and the voice written out.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/settings/SettingsViewModel.kt#setSpamProtection
+    fun setFilterUnknown(on: Boolean) = store.update { it.copy(filterUnknown = on) }
+    fun setOldCodes(policy: com.yaz.sms.core.sms.OtpAutoDeletePolicy) = store.update { it.copy(otpAutoDeletePolicy = policy) }
+    fun setVoiceToText(on: Boolean) = store.update { it.copy(voiceToText = on) }
     fun setAutoMmsDownload(on: Boolean) = store.update { it.copy(autoMmsDownload = on) }
     fun setAutoMmsRoaming(on: Boolean) = store.update { it.copy(autoMmsRoaming = on) }
     // AOSP Messaging's delivery reports preference, saved from its switch (PerSubscriptionSettingsActivity):

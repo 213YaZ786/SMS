@@ -105,7 +105,7 @@ import com.yaz.sms.ui.theme.TEXT_SCALES
 import com.yaz.sms.ui.theme.textScaleLabel
 import org.koin.androidx.compose.koinViewModel
 
-private enum class OpenDialog { NONE, THEME, TEXT_SIZE, UPDATES, RELAY, UNDO, VANISH, SWIPE_LEFT, SWIPE_RIGHT, OWN_NUMBER, REACTION_FORMAT }
+private enum class OpenDialog { NONE, THEME, TEXT_SIZE, UPDATES, RELAY, UNDO, VANISH, SWIPE_LEFT, SWIPE_RIGHT, OWN_NUMBER, REACTION_FORMAT, OLD_CODES }
 
 /** The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window. */
 private val CHAT = SettingsSection("chat", "Encrypted chat", AppIcons.Lock)
@@ -158,6 +158,33 @@ private fun heldTile(
 )
 
 private const val HELD = "Advanced Protection"
+
+// The tiles of Unknown senders, Voice to text and Old codes, functions of their own as appearanceTiles above
+// (SettingsScreen is at the limit of what Robolectric's instrumentation can rewrite), built as its tiles and heldTile.
+// https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/settings/SettingsScreen.kt#appearanceTiles
+private fun unknownTile(settings: com.yaz.sms.data.settings.Settings, viewModel: SettingsViewModel, messages: com.yaz.sms.data.sms.Messages) = SettingsSwitchTile(
+    id = "unknown", name = "Filter unknown senders", title = "Filter unknown senders", icon = AppIcons.Person,
+    summary = "Numbers not in your contacts go apart, without sound.",
+    checked = settings.filterUnknown,
+    // Read again at once, for the sent counts the filter works from.
+    onChange = { on ->
+        viewModel.setFilterUnknown(on)
+        messages.refresh()
+    }
+)
+
+// https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/settings/SettingsScreen.kt#appearanceTiles
+private fun voiceToTextTile(settings: com.yaz.sms.data.settings.Settings, viewModel: SettingsViewModel) = SettingsSwitchTile(
+    id = "voiceToText", name = "Voice to text", title = "Voice to text", icon = AppIcons.Mic,
+    summary = "A voice recording is written out by Language, to edit before sending.",
+    checked = settings.voiceToText, onChange = viewModel::setVoiceToText
+)
+
+// https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/settings/SettingsScreen.kt#appearanceTiles
+private fun oldCodesTile(settings: com.yaz.sms.data.settings.Settings, onClick: () -> Unit) = SettingsActionTile(
+    id = "oldCodes", name = "Delete old codes", title = "Delete old codes", icon = AppIcons.Delete,
+    value = settings.otpAutoDeletePolicy.label, summary = "Old codes go to the Trash.", onClick = onClick
+)
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
@@ -285,6 +312,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     messagesRepository.refresh()
                 }
             ),
+            unknownTile(settings, viewModel, messagesRepository),
             if (country in SalesCalls.countries) SettingsSwitchTile(
                 id = "sales", name = "Quiet sales", title = "Quiet sales messages", icon = AppIcons.NotificationsOff,
                 summary = "Messages from numbers reserved for sales come without a notification, unless saved in your contacts.",
@@ -300,6 +328,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 summary = "By Language, on the phone.",
                 checked = settings.transcribeVoice, onChange = viewModel::setTranscribeVoice
             ) else null,
+            if (transcriber.available) voiceToTextTile(settings, viewModel) else null,
             SettingsSwitchTile(
                 id = "reports", name = "Delivery reports", title = "Delivery reports", icon = AppIcons.DoneAll,
                 summary = "Ask the network to say when each SMS and picture message arrives.",
@@ -441,6 +470,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     onClick = { dialog = OpenDialog.UNDO }
                 ),
                 // The number Android may not give: a group never splits for want of it (OwnNumbers).
+                oldCodesTile(settings) { dialog = OpenDialog.OLD_CODES },
                 SettingsActionTile(
                     id = "number", name = "My number", title = "My number", icon = AppIcons.Smartphone,
                     value = number, summary = number, onClick = { dialog = OpenDialog.OWN_NUMBER }
@@ -621,6 +651,13 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             options = com.yaz.sms.data.settings.ReactionFormat.entries.map { it to reactionFormatLabel(it) },
             selected = settings.reactionFormat,
             onPick = viewModel::setReactionFormat,
+            onDismiss = { dialog = OpenDialog.NONE }
+        )
+        OpenDialog.OLD_CODES -> ChoiceDialog(
+            title = "Delete old codes",
+            options = com.yaz.sms.core.sms.OtpAutoDeletePolicy.entries.map { it to it.label },
+            selected = settings.otpAutoDeletePolicy,
+            onPick = viewModel::setOldCodes,
             onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.NONE -> Unit

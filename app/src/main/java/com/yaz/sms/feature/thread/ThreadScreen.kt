@@ -797,6 +797,7 @@ private fun ThreadContent(
         }
     }
     val settingsNow by store.settings.collectAsState()
+    val transcriber: com.yaz.sms.core.voice.Transcriber = koinInject()
     val silencedUntil = thread?.let { t -> settingsNow.silenced[t]?.takeIf { it > System.currentTimeMillis() } }
     LaunchedEffect(thread) { onThread(thread) }
     var pollOpen by remember { mutableStateOf(false) }
@@ -1281,6 +1282,16 @@ private fun ThreadContent(
                 subject = if (subjectOffered) subjectState else null,
                 onPoll = if (encrypted) ({ pollOpen = true }) else null,
                 onLive = if (encrypted) ({ seconds -> scope.launch { if (locator.share(people, seconds)) haptics.done() else { haptics.reject(); say("Could not share your location") } } }) else null,
+                simPicked = thread?.let { settingsNow.simPicks[it] },
+                lastSubId = rows.asReversed().firstNotNullOfOrNull { r -> (r as? Row.Bubble)?.message?.takeIf { it.subId >= 0 && !it.rich }?.subId },
+                onSimPicked = { sub -> thread?.let { t -> store.update { it.copy(simPicks = it.simPicks + (t to sub)) } } },
+                // Transcriber keeps each sound's words by its address: taken once, then forgotten (the draft is not a message).
+                writeOut = if (settingsNow.voiceToText && transcriber.available) ({ uri ->
+                    transcriber.transcribe(uri)
+                    val words = transcriber.texts.value[uri.toString()]
+                    withContext(Dispatchers.IO) { transcriber.forget(listOf(uri.toString())) }
+                    words
+                }) else null,
                 onSend = { typed, sub, attachments ->
                     if (people.isEmpty()) return@Composer false
                     // Without the SMS role the text stays in the field and the dialog offers the role.

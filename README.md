@@ -89,7 +89,8 @@ port Element X's (AGPL-3.0) and Signal's (AGPL-3.0); the trash ports
 Fossify Messages' recycle bin (GPL-3.0); starred messages port Zulip's,
 Apache License 2.0; the spam filter ports SpamBlocker's classifier and
 order of tests (MIT), AOSP ExtServices' code detection (Apache License 2.0) and
-the keyword filters of QUIK and Fossify Messages (GPL-3.0). Icons from Google's Material Icons, Apache License 2.0. Picture
+the keyword filters of QUIK and Fossify Messages (GPL-3.0); the unknown senders' filter and the old codes follow
+ClearSMS's (Apache License 2.0). Icons from Google's Material Icons, Apache License 2.0. Picture
 messages use code from AOSP Messaging, Apache License 2.0 (their layout and names, the subject, the
 numbers kept out of a group); a film too big for the carrier is turned into a smaller one with
 Media3 Transformer (Apache License 2.0), its size worked out as Signal's (AGPL-3.0); an iPhone's shared place is read after AirMessage's (Apache License 2.0);

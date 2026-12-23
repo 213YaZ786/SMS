@@ -91,6 +91,15 @@ class SmsReceiver : BroadcastReceiver() {
         }
         // Quiet sales senders and spam are left out by the notifier itself.
         MessageNotifier(context).show(thread, subId)
+        // Old code messages to the Trash, now that an SMS came (OldCodes).
+        runCatching {
+            val koin = org.koin.core.context.GlobalContext.get()
+            val starred = koin.get<com.yaz.sms.data.settings.StarStore>().stars.value.keys
+            OtpAutoDeleteWorker(
+                { com.yaz.sms.data.sms.Messages.messagesOlderThan(context, it, starred) },
+                koin.get<com.yaz.sms.data.settings.TrashStore>(), koin.get<com.yaz.sms.data.settings.SettingsStore>()
+            ).doWork()
+        }.onFailure { Log.w(TAG, "old codes not moved: " + it.javaClass.simpleName) }
     }
 
     /**

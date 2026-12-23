@@ -195,9 +195,9 @@ class Messages(private val context: Context, private val scope: CoroutineScope) 
             "${Telephony.Mms.MESSAGE_BOX} = ${Telephony.Mms.MESSAGE_BOX_INBOX} AND ${Telephony.Mms.READ} = 0", null, null
         )?.use { c -> while (c.moveToNext()) c.getLong(0).let { unread[it] = (unread[it] ?: 0) + 1 } }
         // The messages the user sent, per conversation, in one read (SpamJudge.sentCounts).
-        // Read only when spam protection is on: nothing else uses them.
-        val spamProtection = runCatching { org.koin.core.context.GlobalContext.get().get<com.yaz.sms.data.settings.SettingsStore>().current.spamProtection }.getOrDefault(true)
-        val sentCounts = if (spamProtection) com.yaz.sms.core.sms.SpamJudge.sentCounts(context) else emptyMap()
+        // Read only when spam protection or the unknown senders' filter is on: nothing else uses them.
+        val settings = runCatching { org.koin.core.context.GlobalContext.get().get<com.yaz.sms.data.settings.SettingsStore>().current }.getOrNull()
+        val sentCounts = if (settings == null || settings.spamProtection || settings.filterUnknown) com.yaz.sms.core.sms.SpamJudge.sentCounts(context) else emptyMap()
         // The newest of each conversation, an SMS (type) or a picture message (msg_box).
         class Last(val thread: Long, val id: Long, val date: Long, val body: String, val address: String, val sms: Boolean, val box: Int)
         val last = ArrayList<Last>()
@@ -638,6 +638,34 @@ class Messages(private val context: Context, private val scope: CoroutineScope) 
             val mmsSelection = "${Telephony.Mms.THREAD_ID}=? AND ${Telephony.Mms.MESSAGE_BOX}=? AND (${Telephony.Mms.READ}=? OR ${Telephony.Mms.SEEN}=?) AND ${Telephony.Mms.DATE}<=?"
             val mmsArgs = arrayOf(id, Telephony.Mms.MESSAGE_BOX_INBOX.toString(), "0", "0", (upToDate / 1000).toString())
             runCatching { context.contentResolver.update(Telephony.Mms.CONTENT_URI, mmsValues, mmsSelection, mmsArgs) }
+        }
+
+        /**
+         * The old codes' conversations, read as SpamJudge.sentCounts reads the store: one pass, gathered by thread. The
+         * Trash holds whole conversations, so one is answered only when everything in it is such a message: received,
+         * read, with a code, older than [cutoffMs], not starred. One the user wrote in, or with a picture message, stays.
+         * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/core/sms/SpamJudge.kt#sentCounts
+         */
+        fun messagesOlderThan(context: Context, cutoffMs: Long, starred: Set<String>): Map<Long, Long> {
+            val out = HashMap<Long, Long>()
+            val kept = HashSet<Long>()
+            // A picture message keeps its conversation; a store that does not answer moves nothing.
+            context.contentResolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms.THREAD_ID), null, null, null)
+                ?.use { c -> while (c.moveToNext()) kept += c.getLong(0) } ?: return emptyMap()
+            val columns = arrayOf(
+                Telephony.Sms.THREAD_ID, Telephony.Sms._ID, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ, Telephony.Sms.BODY
+            )
+            context.contentResolver.query(Telephony.Sms.CONTENT_URI, columns, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val thread = c.getLong(0)
+                    if (thread in kept) continue
+                    val date = c.getLong(2)
+                    val old = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_INBOX && c.getInt(4) != 0 && date < cutoffMs &&
+                        "sms/${c.getLong(1)}" !in starred && com.yaz.sms.core.sms.Codes.isCode(c.getString(5).orEmpty())
+                    if (old) out[thread] = maxOf(date, out[thread] ?: 0L) else kept += thread
+                }
+            } ?: return emptyMap()
+            return out - kept
         }
 
         // not ported: getUnreadCountsByThread's map of every thread (the list's readConversations reads them in one pass; this is one thread)
