@@ -1,0 +1,4 @@
+New
+Record a video from the + button. Tap a member of a group to see their contact, or to add them.
+Fixes
+The conversation is blurred behind the + buttons, so their names are easy to read.
