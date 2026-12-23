@@ -130,6 +130,11 @@ private fun appearanceTiles(settings: com.yaz.sms.data.settings.Settings, viewMo
         id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
         summary = "Buttons and panes in liquid glass.",
         checked = settings.glass, onChange = viewModel::setGlass
+    ),
+    SettingsSwitchTile(
+        id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = AppIcons.SwipeLeft,
+        summary = "Buttons on the left.",
+        checked = settings.oneHandedMode == com.yaz.sms.ui.component.OneHandedMode.START, onChange = viewModel::setLeftHanded
     )
 )
 

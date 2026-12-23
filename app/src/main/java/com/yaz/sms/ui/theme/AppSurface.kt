@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.data.settings.ThemeMode
+import com.yaz.sms.ui.component.LocalLeftHanded
+import com.yaz.sms.ui.component.OneHandedMode
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.glass.rememberGlassLook
@@ -52,7 +54,12 @@ fun ComponentActivity.AppSurface(content: @Composable () -> Unit) {
         val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
         // Text and icons take the theme's colour in every window: without it
         // Compose draws them black, unreadable on a dark ground.
-        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        // Left-handed, read by the screens and the kit's components (LocalLeftHanded).
+        CompositionLocalProvider(
+            LocalGlass provides look,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalLeftHanded provides (settings.oneHandedMode == OneHandedMode.START)
+        ) {
             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
                 content()
             }

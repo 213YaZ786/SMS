@@ -455,8 +455,11 @@ internal fun MovableAction(
     onSnapFraction: (Float) -> Unit,
     onClick: () -> Unit,
     moveLabel: String = "Move to the other side",
-    /** Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. */
-    startFraction: Float = BOTTOM_RIGHT
+    /**
+     * Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. The
+     * first side is the thumb's: the bottom start corner when Left-handed.
+     */
+    startFraction: Float = if (com.yaz.sms.ui.component.LocalLeftHanded.current) BOTTOM_LEFT else BOTTOM_RIGHT
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -482,7 +485,7 @@ internal fun MovableAction(
     val maxPx = Offset(movementBounds.right.toFloat(), movementBounds.bottom.toFloat())
 
     // At rest the place follows the saved fraction and the window; never while a finger or a glide holds it.
-    LaunchedEffect(container, movementBounds, snapFraction, size) {
+    LaunchedEffect(container, movementBounds, snapFraction, size, startFraction) {
         if (container == IntSize.Zero || lifted) return@LaunchedEffect
         val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: startFraction)
         offsetPosition.value = Offset(at.left.toFloat(), at.top.toFloat())
@@ -593,6 +596,8 @@ private const val STASH_TYPE_RIGHT = 2
 
 // Bottom end: the end edge, at its lowest (a fraction of 2 on the clockwise ring below).
 private const val BOTTOM_RIGHT = 2f
+// Bottom start: the same ring, one edge on (the start edge, at its lowest).
+private const val BOTTOM_LEFT = 3f
 
 /**
  * Snaps the stackBounds to the closest side of the movementBounds and returns the new bounds (boundsOut). Only

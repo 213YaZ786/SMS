@@ -102,6 +102,9 @@ import androidx.compose.runtime.saveable.listSaver
 import com.yaz.sms.core.mms.MmsTransport
 import com.yaz.sms.core.security.MediaCheck
 import com.yaz.sms.ui.component.FloatingPane
+import com.yaz.sms.ui.component.LocalLeftHanded
+import com.yaz.sms.ui.component.OneHandedMode
+import androidx.compose.foundation.layout.RowScope
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
 import kotlinx.coroutines.Dispatchers
@@ -679,8 +682,14 @@ fun Composer(
         )
         // The mic grows while it records; the recording pane and the lock follow this one value.
         val micScale = rememberMicScale(take != null && take?.locked == false)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            val recording = take
+        // The bar's four parts, laid in this order, or the other way round when Left-handed (Send and the mic first, the
+        // + last), as FlorisBoard's ImeUi lays its panel before or after the keyboard by OneHandedMode. The buttons move;
+        // the mic's gestures and the text direction are as they are.
+        // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+        // not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only the side each part is laid on)
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+        val recording = take
+        val attachSlot: @Composable RowScope.() -> Unit = {
             if (recording != null && recording.locked) {
                 // Locked: the hand is free; this throws the recording away.
                 FloatingPane(shape = CircleShape, onClick = {
@@ -725,6 +734,8 @@ fun Composer(
             }
                 AttachArc(open = arcOpen, onOpen = { arcOpen = it }, drops = drops) { }
             }
+        }
+        val simSlot: @Composable RowScope.() -> Unit = {
             if (sims.size > 1 && recording == null) {
                 FloatingPane(shape = CircleShape, onClick = {
                     haptics.tick()
@@ -738,11 +749,14 @@ fun Composer(
                     }
                 }
             }
+        }
+        val fieldSlot: @Composable RowScope.() -> Unit = {
             if (recording != null) {
                 // The grown mic (52 dp, up to 1.5x) takes half its growth on each side: the pane narrows at the
                 // same pace (end padding = (scale - 1) * 26 dp), so they never touch. Never negative: the spring undershoots.
                 Column(Modifier.weight(1f).padding(end = (26.dp * (micScale - 1f)).coerceAtLeast(0.dp))) {
-                    if (!recording.locked) Text(
+                    // Left-handed, the mic sits at the edge: there is no room to slide left, so the words are left out.
+                    if (!recording.locked && oneHandedMode == OneHandedMode.END) Text(
                         "‹ Slide to cancel",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -964,6 +978,8 @@ fun Composer(
               }
               }
             }
+        }
+        val sendSlot: @Composable RowScope.() -> Unit = {
             // With nothing written, Send is a microphone: held, it records.
             val micMode = !canSend && editing == null && (take == null || take?.locked == false)
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1118,6 +1134,19 @@ fun Composer(
                 }
             }
             }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            if (oneHandedMode == OneHandedMode.START) {
+                sendSlot()
+                fieldSlot()
+                simSlot()
+                attachSlot()
+            } else {
+                attachSlot()
+                simSlot()
+                fieldSlot()
+                sendSlot()
             }
         }
     }

@@ -743,14 +743,22 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                     .padding(bottom = 16.dp)
             ) {
                 FloatingPane(shape = CircleShape) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
-                        Text(undoWords[0]?.text.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                        Spacer(Modifier.width(8.dp))
+                    // Left-handed, the button before the words (FlorisBoard's OneHandedMode START), the padding with it.
+                    val start = com.yaz.sms.ui.component.LocalLeftHanded.current
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (start) 6.dp else 20.dp, end = if (start) 20.dp else 6.dp, top = 4.dp, bottom = 4.dp)) {
+                        if (!start) {
+                            Text(undoWords[0]?.text.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         androidx.compose.material3.TextButton(onClick = {
                             rememberedHaptics.done()
                             offer?.undo?.invoke()
                             undoing = null
                         }) { Text("Undo") }
+                        if (start) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(undoWords[0]?.text.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
@@ -765,14 +773,18 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             ) {
                 FloatingPane(shape = CircleShape) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                        androidx.compose.material3.TextButton(onClick = {
-                            rememberedHaptics.done()
-                            trash.restore(shown.map { it.threadId })
-                        }) { Text("Restore all") }
-                        androidx.compose.material3.TextButton(onClick = {
-                            emptying = true
-                            forever = shown.mapTo(HashSet()) { it.threadId }
-                        }) { Text("Empty trash", color = MaterialTheme.colorScheme.error) }
+                        val buttons = listOf<@Composable () -> Unit>({
+                            androidx.compose.material3.TextButton(onClick = {
+                                rememberedHaptics.done()
+                                trash.restore(shown.map { it.threadId })
+                            }) { Text("Restore all") }
+                        }, {
+                            androidx.compose.material3.TextButton(onClick = {
+                                emptying = true
+                                forever = shown.mapTo(HashSet()) { it.threadId }
+                            }) { Text("Empty trash", color = MaterialTheme.colorScheme.error) }
+                        })
+                        (if (com.yaz.sms.ui.component.LocalLeftHanded.current) buttons.asReversed() else buttons).forEach { it() }
                     }
                 }
             }
@@ -1253,9 +1265,15 @@ internal fun SelectionBar(count: Int, visibleItems: List<MenuItemImpl>, onClose:
         val (actions, overflowItems) = visibleItems.partition { it.isActionButton }
         FloatingPane(shape = CircleShape) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                // Left-handed, the pill is laid the other way round (FlorisBoard's OneHandedMode START): More, the
+                // actions from the last, the count, Close.
+                val start = com.yaz.sms.ui.component.LocalLeftHanded.current
+                val close: @Composable () -> Unit = {
                 com.yaz.sms.ui.component.FloatingAction(AppIcons.Close, "Leave the selection", onClose)
                 Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-                actions.forEach { action ->
+                }
+                if (!start) close()
+                (if (start) emptyList() else actions).forEach { action ->
                     com.yaz.sms.ui.component.FloatingAction(action.icon, action.title, action.onMenuItemClick, tint = action.tint)
                 }
                 if (overflowItems.isNotEmpty()) Box {
@@ -1280,6 +1298,14 @@ internal fun SelectionBar(count: Int, visibleItems: List<MenuItemImpl>, onClose:
                             }
                         }
                     }
+                }
+                if (start) {
+                    actions.asReversed().forEach { action ->
+                        com.yaz.sms.ui.component.FloatingAction(action.icon, action.title, action.onMenuItemClick, tint = action.tint)
+                    }
+                    // The count, then Close at the far end.
+                    Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
+                    com.yaz.sms.ui.component.FloatingAction(AppIcons.Close, "Leave the selection", onClose)
                 }
             }
         }

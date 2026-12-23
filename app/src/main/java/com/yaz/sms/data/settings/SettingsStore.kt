@@ -4,6 +4,7 @@ import android.content.Context
 import com.yaz.sms.core.common.writeTextAtomically
 import com.yaz.sms.core.security.AdvancedProtection
 import com.yaz.sms.core.update.UpdateMode
+import com.yaz.sms.ui.component.OneHandedMode
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,12 @@ data class Settings(
     val glass: Boolean = true,
     /** Multiplier on every text style, one of the steps in ui.theme.TEXT_SCALES. */
     val textScale: Float = 1f,
+    /**
+     * Left-handed (point 74): START puts SMS's main buttons on the left thumb's side, END (the default) on the right.
+     * FlorisBoard's one-handed side; the buttons move, never a gesture or the text.
+     * https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/ime/onehanded/OneHandedMode.kt#OneHandedMode
+     */
+    val oneHandedMode: OneHandedMode = OneHandedMode.END,
     /** The first launch page was closed. */
     val welcomeSeen: Boolean = false,
     /**

@@ -14,6 +14,9 @@ class SettingsViewModel(val store: SettingsStore) : ViewModel() {
     fun setTheme(mode: ThemeMode) = store.update { it.copy(themeMode = mode) }
     fun setPureBlack(on: Boolean) = store.update { it.copy(pureBlack = on) }
     fun setGlass(on: Boolean) = store.update { it.copy(glass = on) }
+    // Dialer's setLeftHanded, the two sides kept as FlorisBoard's OneHandedMode (Settings.oneHandedMode):
+    // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/settings/SettingsViewModel.kt#setLeftHanded
+    fun setLeftHanded(on: Boolean) = store.update { it.copy(oneHandedMode = if (on) com.yaz.sms.ui.component.OneHandedMode.START else com.yaz.sms.ui.component.OneHandedMode.END) }
     fun setTextScale(scale: Float) = store.update { it.copy(textScale = scale) }
     fun setUpdates(mode: UpdateMode) = store.update { it.copy(updates = mode) }
     // Signal's Screen security setting, one switch kept in the settings store; the windows apply it (applyScreenSecurity):

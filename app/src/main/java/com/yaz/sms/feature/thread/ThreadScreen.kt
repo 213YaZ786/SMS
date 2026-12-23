@@ -1117,10 +1117,11 @@ private fun ThreadContent(
               exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
                   androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.6f),
               modifier = Modifier
-                  .align(Alignment.BottomEnd)
+                  // Left-handed, on the thumb's side (FlorisBoard's OneHandedMode START).
+                  .align(if (com.yaz.sms.ui.component.LocalLeftHanded.current) Alignment.BottomStart else Alignment.BottomEnd)
                   .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                   .padding(horizontal = LocalReadableInset.current)
-                  .padding(end = 16.dp, bottom = composerHeight + 8.dp)
+                  .padding(start = 16.dp, end = 16.dp, bottom = composerHeight + 8.dp)
           ) {
               // Element X's jumpToBottom on a live timeline: scrollToBottom(force = false), see scrollToBottom below.
               LatestButton(newCount) { listState.scrollToBottom(scope, force = false) }

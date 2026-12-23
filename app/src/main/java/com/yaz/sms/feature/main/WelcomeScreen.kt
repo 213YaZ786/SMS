@@ -54,6 +54,7 @@ import com.yaz.sms.core.update.StoreLink
 import com.yaz.sms.core.update.Updates
 import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.ui.component.LoadingMark
+import com.yaz.sms.ui.component.OneHandedMode
 import com.yaz.sms.ui.component.SetupTile
 import com.yaz.sms.ui.component.SetupTileGrid
 import com.yaz.sms.ui.component.StartCookie
@@ -150,7 +151,17 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
             summary = "SMS installs its new versions by itself. Tap to allow.",
             done = canInstall, required = false,
             onClick = { if (!canInstall) Updates.allowInstalls(context) }
-        ) else null
+        ) else null,
+        // Settings' Left-handed (FlorisBoard's OneHandedMode START), a choice: done either way (point 74).
+        SetupTile(
+            id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = AppIcons.SwipeLeft,
+            state = if (settings.oneHandedMode == OneHandedMode.START) "On" else "Off",
+            summary = "Buttons on the left. Tap to choose.",
+            done = true, required = false,
+            onClick = {
+                store.update { it.copy(oneHandedMode = if (it.oneHandedMode == OneHandedMode.START) OneHandedMode.END else OneHandedMode.START) }
+            }
+        )
     )
 }
 

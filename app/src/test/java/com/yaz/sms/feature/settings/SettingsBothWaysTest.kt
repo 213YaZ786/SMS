@@ -116,6 +116,19 @@ class SettingsBothWaysTest {
         assertFalse(shows("Block screenshots"))
     }
 
+    // Point 74: off by default, the tile turns it on and off.
+    @Test
+    fun leftHandedTileBothWays() {
+        settingsPage("Appearance")
+        assertEquals(com.yaz.sms.ui.component.OneHandedMode.END, store.current.oneHandedMode)
+        assertTrue(says("Left-handed", "Off"))
+        tap("Left-handed")
+        assertEquals(com.yaz.sms.ui.component.OneHandedMode.START, store.current.oneHandedMode)
+        assertTrue(says("Left-handed", "On"))
+        tap("Left-handed")
+        assertEquals(com.yaz.sms.ui.component.OneHandedMode.END, store.current.oneHandedMode)
+    }
+
     // Signal's applyScreenSecurity on a window: FLAG_SECURE on, then off.
     @Test
     fun screenSecurityOnTheWindowBothWays() {
