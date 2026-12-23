@@ -1,6 +1,21 @@
 package com.yaz.sms.feature.thread
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.ContactsContract.PhoneLookup
+import android.text.TextUtils
+import android.view.View
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
+import com.yaz.sms.core.dial.NumberActions.startActivityWithErrorToast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -211,6 +226,21 @@ fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
     val haptics = rememberHaptics()
     var bounds by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
+    // A tap on the member: their contact card, or the question before adding them.
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var adding by remember { mutableStateOf<Pair<String?, String>?>(null) }
+    adding?.let { (avatarUri, destination) -> AddContactsConfirmationDialog(avatarUri, destination) { adding = null } }
+    val show = {
+        haptics.tick()
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { if ('@' in member.phone) null else lookupPhone(context, member.phone) }
+            showOrAddContact(view, found?.first ?: PARTICIPANT_CONTACT_ID_NOT_RESOLVED, found?.second, member.photo, member.phone) { avatarUri, destination ->
+                adding = avatarUri to destination
+            }
+        }
+        Unit
+    }
     if (menuOpen && onRemove != null) {
         val widthDp = with(LocalDensity.current) { bounds.width.toDp() }
         HoldMenu(
@@ -230,7 +260,7 @@ fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
         .onGloballyPositioned { bounds = it.boundsInWindow() }
         .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
     val body = @Composable {
-        MemberBody(member, number, if (onRemove != null) ({ haptics.firm(); menuOpen = true }) else null, onRemove?.let { remove -> { haptics.tick(); remove() } })
+        MemberBody(member, number, if (onRemove != null) ({ haptics.firm(); menuOpen = true }) else null, onRemove?.let { remove -> { haptics.tick(); remove() } }, show)
     }
     if (onRemove == null) {
         Box(zone) { body() }
@@ -275,12 +305,15 @@ fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)?, onRemove: (() -> Unit)?) {
+private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)?, onRemove: (() -> Unit)?, onClick: (() -> Unit)? = null) {
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
-                .then(if (onHold != null) Modifier.combinedClickable(onClick = {}, onLongClick = onHold, onLongClickLabel = "More options") else Modifier)
+                .then(
+                    if (onClick == null && onHold == null) Modifier
+                    else Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onHold, onLongClickLabel = if (onHold != null) "More options" else null)
+                )
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             ContactAvatar(member.name, member.photo, 40.dp)
@@ -312,6 +345,83 @@ private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)
             }
         }
     }
+}
+
+/**
+ * Shows the contact card of a member who has one, else asks to add their number or address to the contacts.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/util/ContactUtil.java#L192-L207
+ */
+internal fun showOrAddContact(
+    view: View, contactId: Long, contactLookupKey: String?, avatarUri: String?, normalizedDestination: String,
+    addContactsConfirmationDialog: (avatarUri: String?, normalizedDestination: String) -> Unit
+) {
+    if (contactId > PARTICIPANT_CONTACT_ID_NOT_RESOLVED && !TextUtils.isEmpty(contactLookupKey)) {
+        val lookupUri = ContactsContract.Contacts.getLookupUri(contactId, contactLookupKey)
+        ContactsContract.QuickContact.showQuickContact(view.context, view, lookupUri, ContactsContract.QuickContact.MODE_LARGE, null)
+    } else if (!TextUtils.isEmpty(normalizedDestination)) {
+        addContactsConfirmationDialog(avatarUri, normalizedDestination)
+    }
+}
+
+private const val PARTICIPANT_CONTACT_ID_NOT_RESOLVED = -1L
+
+/**
+ * The contact a phone number belongs to, its id and lookup key, or null.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/util/ContactUtil.java#L321-L330
+ */
+private fun lookupPhone(context: Context, phone: String): Pair<Long, String>? {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+    val uri = PhoneLookup.ENTERPRISE_CONTENT_FILTER_URI.buildUpon().appendPath(phone).build()
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(PhoneLookup._ID, PhoneLookup.LOOKUP_KEY), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1) else null
+        }
+    }.getOrNull()
+}
+
+/**
+ * The question before a member is added to the contacts: their face and number.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/contact/AddContactsConfirmationDialog.java
+ * not ported: AddContactsConfirmationDialog's text colours (platform: the kit's buttons carry them)
+ */
+@Composable
+private fun AddContactsConfirmationDialog(avatarUri: String?, normalizedDestination: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    fun onClick() {
+        onDismiss()
+        launchAddContactActivity(context, normalizedDestination)
+    }
+
+    @Composable
+    fun createBodyView() {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ContactAvatar(normalizedDestination, avatarUri, 40.dp)
+            Text(com.yaz.sms.feature.compose.shownNumber(normalizedDestination), modifier = Modifier.padding(start = 12.dp))
+        }
+    }
+
+    fun show(): @Composable () -> Unit = {
+        ZoneAlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Add to Contacts?") },
+            text = { createBodyView() },
+            confirmButton = { BoldButton(filled = true, onClick = { onClick() }) { Text("Add Contact") } },
+            dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+        )
+    }
+    show()()
+}
+
+/**
+ * Android's contacts app, to make a new contact of the destination or add it to one.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-24.0/src/com/android/messaging/ui/UIIntentsImpl.java#L190-L197
+ */
+internal fun launchAddContactActivity(context: Context, destination: String) {
+    val intent = Intent(Intent.ACTION_INSERT_OR_EDIT)
+    val destinationType = if ('@' in destination) ContactsContract.Intents.Insert.EMAIL else ContactsContract.Intents.Insert.PHONE
+    intent.setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+    intent.putExtra(destinationType, destination)
+    startActivityWithErrorToast(context, intent)
 }
 
 /** The arrangement of the members' lines. */

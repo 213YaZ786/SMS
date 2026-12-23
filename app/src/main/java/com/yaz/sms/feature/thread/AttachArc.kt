@@ -39,6 +39,7 @@ enum class Drop(val icon: ImageVector, val label: String) {
     EFFECTS(AppIcons.AutoAwesome, "Effects"),
     PHOTOS(AppIcons.Image, "Photos"),
     CAMERA(AppIcons.PhotoCamera, "Camera"),
+    VIDEO(AppIcons.Videocam, "Video"),
     FILE(AppIcons.AttachFile, "File"),
     CONTACT(AppIcons.ContactPage, "Contact"),
     PLACE(AppIcons.Place, "Place"),

@@ -1,6 +1,10 @@
 package com.yaz.sms.feature.thread
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -577,6 +581,52 @@ fun Composer(
         message = "To take a photo",
         onRefused = { haptics.reject() }
     ) { takePhoto() }
+    // A video from the phone's camera app, as Fossify Messages records one. Only another app's content:// is taken
+    // (never one of this app's own providers), then it goes the way of a picked film.
+    // https://raw.githubusercontent.com/FossifyOrg/Messages/main/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt#addAttachment
+    fun addAttachment(uri: Uri) {
+        val owner = context.packageManager.resolveContentProvider(uri.authority.orEmpty(), 0)?.packageName
+        val mimeType = context.contentResolver.getType(uri)
+        if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT || owner == context.packageName || mimeType == null) {
+            showToastAtBottom("Could not keep the video")
+            return
+        }
+        addPickedAttachments(listOf(uri to mimeType))
+    }
+    // https://raw.githubusercontent.com/FossifyOrg/Messages/main/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt#onActivityResult
+    // not ported: saveAttachments, addContactAttachment (in app/src/main/java/com/yaz/sms/feature/thread/Composer.kt#Composer)
+    fun onActivityResult(resultCode: Int, resultData: Intent?) {
+        if (resultCode != Activity.RESULT_OK) return
+        val data = resultData?.data
+        if (data != null) {
+            addAttachment(data)
+        }
+    }
+    val startActivityForResult = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        onActivityResult(result.resultCode, result.data)
+    }
+    // https://raw.githubusercontent.com/FossifyOrg/Messages/main/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt#launchActivityForResult
+    fun launchActivityForResult(intent: Intent) {
+        try {
+            startActivityForResult.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            showToastAtBottom("No camera app opened")
+        } catch (e: Exception) {
+            showToastAtBottom("The camera app refused")
+        }
+    }
+    // https://raw.githubusercontent.com/FossifyOrg/Messages/main/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt#launchCaptureVideoIntent
+    fun launchCaptureVideoIntent() {
+        val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+        launchActivityForResult(intent)
+    }
+    // The camera permission the app declares, asked as for a photo.
+    val askCameraForVideo = com.yaz.sms.ui.component.rememberPermissionAsk(
+        arrayOf(Manifest.permission.CAMERA),
+        title = "Camera is off",
+        message = "To record a video",
+        onRefused = { haptics.reject() }
+    ) { launchCaptureVideoIntent() }
     // The theme's springs for the composer's motion (point 55): the field's veil while the + is open an effect on a part of
     // the screen (defaultEffectsSpec); the icons swapping in the field and on Send small components, their scale and size
     // on fastSpatialSpec, their fades on fastEffectsSpec (MotionScheme.expressive()).
@@ -775,6 +825,10 @@ fun Composer(
                             if (full) warnOfExceedingMessageLimit(sending = false, tooManyVideos = false)
                             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
                             else askCamera()
+                        Drop.VIDEO ->
+                            if (full) warnOfExceedingMessageLimit(sending = false, tooManyVideos = false)
+                            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCaptureVideoIntent()
+                            else askCameraForVideo()
                         Drop.FILE -> if (full) warnOfExceedingMessageLimit(sending = false, tooManyVideos = false)
                             else file.launch(arrayOf("*/*"))
                         Drop.CONTACT -> if (full) warnOfExceedingMessageLimit(sending = false, tooManyVideos = false)
