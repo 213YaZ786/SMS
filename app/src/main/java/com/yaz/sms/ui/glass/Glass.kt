@@ -70,15 +70,20 @@ class GlassLook(
      * (the user, 2026-11-06: too opaque, no liquid inside).
      */
     val quiet: Boolean = false,
-    /** With [quiet], the zones keep GlassZone's own shader (the ground bent at their edge) under quietFill instead of one flat tint. */
-    val liquidZones: Boolean = false
+    /**
+     * With [quiet], the zones keep GlassZone's own shader (the ground bent at their edge) under quietFill instead of one flat
+     * tint: Dialer's clear cards, every app's by default.
+     * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/theme/DialerSurface.kt#DialerSurface
+     * not ported: DialerSurface (platform: each app draws its own surface)
+     */
+    val liquidZones: Boolean = true
 )
 
 val LocalGlass = staticCompositionLocalOf<GlassLook?> { null }
 
 /** The glass for [scheme], or null when [enabled] is false. */
 @Composable
-fun rememberGlassLook(scheme: ColorScheme, enabled: Boolean, quiet: Boolean = false, liquidZones: Boolean = false): GlassLook? =
+fun rememberGlassLook(scheme: ColorScheme, enabled: Boolean, quiet: Boolean = false, liquidZones: Boolean = true): GlassLook? =
     remember(scheme, enabled, quiet, liquidZones) {
         if (enabled) glassLookOf(scheme, quiet, liquidZones) else null
     }
@@ -88,7 +93,7 @@ fun rememberGlassLook(scheme: ColorScheme, enabled: Boolean, quiet: Boolean = fa
  * The body of rememberGlassLook moved out of remember, which wraps a plain factory as in
  * Jetpack Compose's state guide (https://developer.android.com/develop/ui/compose/state).
  */
-fun glassLookOf(scheme: ColorScheme, quiet: Boolean = false, liquidZones: Boolean = false): GlassLook {
+fun glassLookOf(scheme: ColorScheme, quiet: Boolean = false, liquidZones: Boolean = true): GlassLook {
     val dark = scheme.background.luminance() < 0.5f
     // Quiet: DialogContent's containerColor, Kyant0/AndroidLiquidGlass (Apache-2.0),
     // https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/DialogContent.kt

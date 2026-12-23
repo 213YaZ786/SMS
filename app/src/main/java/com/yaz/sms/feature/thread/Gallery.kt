@@ -203,6 +203,7 @@ private fun CellContent(
     val scheme = MaterialTheme.colorScheme
     val tap = Modifier.combinedClickable(
         enabled = interactive,
+        onClickLabel = if (!shown && !film) "Show" else null,
         onClick = {
             haptics.tick()
             when {
@@ -219,7 +220,7 @@ private fun CellContent(
             // A picture from an unknown number: nothing read before this tap.
             !shown && !film -> HeldFace(
                 if (ContentType.isImageType(part.contentType)) AppIcons.Image else AppIcons.AttachFile,
-                "Photo from an unknown number, tap to show"
+                "Photo from an unknown number"
             )
             // A film from an unknown number: its name and a play mark, no still; a tap plays it.
             !shown -> HeldFace(AppIcons.Play, part.name ?: mediaWord(part.contentType), Modifier.semantics { contentDescription = "Video" })

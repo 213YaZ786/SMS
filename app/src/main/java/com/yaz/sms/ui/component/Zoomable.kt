@@ -1,7 +1,7 @@
 package com.yaz.sms.ui.component
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -50,6 +50,10 @@ fun Zoomable(
     var anim by remember { mutableStateOf<Job?>(null) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    // The double tap's zoom on the theme's default spatial spring.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (platform: the app's theme supplies it)
+    val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 
     fun clamp(candidate: Offset, s: Float): Offset {
         val maxX = size.width * (s - 1f) / 2f
@@ -85,7 +89,7 @@ fun Zoomable(
                         val start = scale
                         anim = scope.launch {
                             // The zoom springs in towards the tapped point, and back.
-                            animate(start, target, animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f)) { value, _ ->
+                            animate(start, target, animationSpec = defaultSpatialSpec) { value, _ ->
                                 scale = value
                                 val t = if (target == start) 1f else ((value - start) / (target - start)).coerceIn(0f, 1f)
                                 offset = from + (goal - from) * t

@@ -70,6 +70,8 @@ internal fun LinkPreviewCapsule(url: String) {
     // The capsule opening into a card, a part of the screen: its scale and its size on defaultSpatialSpec, its fades on
     // defaultEffectsSpec (MotionScheme.expressive()), as the capsule's own pop reads the scheme.
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // The 0.92 it starts from is AnimatedContent's own default.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedContent.kt#AnimatedContent
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = preview,

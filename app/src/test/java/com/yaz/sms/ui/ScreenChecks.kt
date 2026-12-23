@@ -41,7 +41,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import org.robolectric.Shadows.shadowOf
 
-// The checks every picture of every app is measured with, the same way: contrast, target, label, action, gutter, word, cut.
+// The checks every picture of every app is measured with, the same way: contrast, target, label, action, gutter, word, cut,
+// guide.
 // Each finding is one line "picture | rule | element | measure", appended to build/outputs/screen-checks.txt.
 // SCREEN_CHECKS=report only writes them; otherwise the picture's findings fail its test.
 // An app's accepted findings, each with its reason, are in app/src/test/resources/screen-checks-accepted.txt.
@@ -87,6 +88,7 @@ internal fun screenFindings(
     assertGutters(roots, ::result)
     touchTargetSize(roots, ::result)
     speakableTextPresent(roots, ::result)
+    guideWords(roots, ::result)
     noEllipsizedText(roots, ::result)
     textContrast(path, roots, ::result)
     return suppressMatchingResults(results, suppressingMatcher)
@@ -101,7 +103,7 @@ internal class ResultMatcher(val rule: String, val picture: String, val element:
     }
 }
 
-private val RULES = setOf("gutter", "target", "label", "action", "word", "cut", "contrast")
+private val RULES = setOf("gutter", "target", "label", "action", "word", "cut", "contrast", "guide")
 
 // The app's accepted findings, "rule | picture prefix | element prefix | reason" each line. A line that could accept
 // more than it says (no rule, no reason, any picture and any element) fails the test rather than blind the check.
@@ -263,6 +265,39 @@ private fun speakableTextPresent(roots: List<ShownRoot>, finding: Finding) {
         }
     }
 }
+
+// What the guide never says (the user, 2026-12-23): a welcome, a count of steps left, what is still needed, how to tap,
+// and a Start held back. Each element's text and description searched for those words, as RedundantDescriptionCheck
+// searches what an element says for words that do not belong there.
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/RedundantDescriptionCheck.java#runCheckOnHierarchy
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/RedundantDescriptionCheck.java#checkForWords
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/RedundantDescriptionCheck.java#containsWordIgnoreCase
+private val OPENING_WORDS = listOf("Welcome", "Still needed")
+private val CONTAINED_WORDS = listOf("\\d+ left", "tap to")
+
+private fun guideWords(roots: List<ShownRoot>, finding: Finding) {
+    roots.forEach { root ->
+        root.merged.forEach { view ->
+            if (!onScreen(root, view) || view.config.getOrNull(SemanticsProperties.HideFromAccessibility) != null) return@forEach
+            val said = view.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty() +
+                view.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            checkForWords(root, view, said, finding)
+            if (view.config.getOrNull(SemanticsProperties.Role) == Role.Button &&
+                view.config.getOrNull(SemanticsProperties.Disabled) != null && "Start" in said
+            ) finding("guide", root, view, "Start is held back")
+        }
+    }
+}
+
+private fun checkForWords(root: ShownRoot, view: SemanticsNode, contentDescription: List<String>, finding: Finding) {
+    contentDescription.forEach { said ->
+        val redundant = OPENING_WORDS.any { said.startsWith(it) } || CONTAINED_WORDS.any { containsWordIgnoreCase(said, it) }
+        if (redundant) finding("guide", root, view, "says \"$said\"")
+    }
+}
+
+private fun containsWordIgnoreCase(sequence: CharSequence, word: String): Boolean =
+    Regex("(?s).*\\b(?i)$word\\b.*").matches(sequence)
 
 // The node's text layouts, its action called directly, each one as drawn.
 private fun textLayouts(node: SemanticsNode): List<TextLayoutResult> {

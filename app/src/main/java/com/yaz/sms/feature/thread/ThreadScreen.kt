@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+import com.yaz.sms.ui.component.staggeredItem
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -165,7 +166,12 @@ fun ThreadScreen(threadId: Long?, address: String, draft: String, onBack: () -> 
     val store: SettingsStore = koinInject()
     val settings by store.settings.collectAsState()
     var shownThread by remember { mutableStateOf(threadId) }
-    val base = com.yaz.sms.ui.glass.LocalGlass.current
+    // A conversation keeps flat panes for its bubbles; the person page takes the app's clear cards again.
+    val appGlass = com.yaz.sms.ui.glass.LocalGlass.current
+    val scheme = MaterialTheme.colorScheme
+    val base = remember(appGlass == null, scheme) {
+        if (appGlass == null) null else com.yaz.sms.ui.glass.glassLookOf(scheme, quiet = true, liquidZones = false)
+    }
     // Unless chosen here, the person's own colour from the Contacts app.
     val context = LocalContext.current
     val personColor by androidx.compose.runtime.produceState<Int?>(null, address) {
@@ -933,7 +939,10 @@ private fun ThreadContent(
     val groupPicture by androidx.compose.runtime.produceState<String?>(null, personOpen, group, encrypted, chatChanges, groupsNow) {
         value = if (personOpen && group && encrypted) chat.groupPicture(people) else null
     }
-    if (personOpen) PersonPage(
+    // Outside the conversation's flat panes: the list's look, clear cards (point 88).
+    if (personOpen) androidx.compose.runtime.CompositionLocalProvider(
+        com.yaz.sms.ui.glass.LocalGlass provides com.yaz.sms.ui.glass.rememberGlassLook(MaterialTheme.colorScheme, appLook != null, quiet = true)
+    ) { PersonPage(
         name = if (group) title else entry?.name ?: Numbers.format(context, to),
         number = if (group) null else Numbers.format(context, to),
         address = to,
@@ -970,7 +979,7 @@ private fun ThreadContent(
             onLeave = { scope.launch { if (chat.leaveGroup(people)) haptics.done() else { haptics.reject(); say("Could not leave the group") } } }
         ) else null,
         onClose = { showPerson(false) }
-    )
+    ) }
     LaunchedEffect(personOpen) { if (personOpen && window < 5000) window = 5000 }
     if (sharedOpen) {
         // Everything the conversation holds, not only what the screen shows.
@@ -1159,10 +1168,12 @@ private fun ThreadContent(
               // Under the + tiles' place: it stands aside while they are out.
               visible = away && !attachTiles.isVisible,
               // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+              // Material's own start and end scale for a button shown and hidden.
+              // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#ShowHideTargetScale
               enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                  androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.6f),
+                  androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.2f),
               exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                  androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.6f),
+                  androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.2f),
               modifier = Modifier
                   // Left-handed, on the thumb's side (FlorisBoard's OneHandedMode START).
                   .align(if (com.yaz.sms.ui.component.LocalLeftHanded.current) Alignment.BottomStart else Alignment.BottomEnd)
@@ -1184,8 +1195,9 @@ private fun ThreadContent(
           val motion = MaterialTheme.motionScheme
           androidx.compose.animation.AnimatedVisibility(
               visible = attachTiles.isVisible,
-              // No enter of its own: each tile pops in on the theme's fastSpatialSpec (AttachArc.kt's Tile); a fade on the
-              // parent would draw its layer offscreen and clip what the tiles draw above its bounds (their pop overshoots).
+              // No enter of its own: each tile comes in after the one before (AttachArc.kt's AttachTiles,
+              // StaggeredEntrance.kt); a fade on the parent would draw its layer offscreen and clip what the tiles draw
+              // outside its bounds.
               // https://developer.android.com/develop/ui/compose/graphics/draw/modifiers
               enter = androidx.compose.animation.EnterTransition.None,
               // Going: the fade on the theme's effects spring, the height into the composer on its spatial spring.
@@ -2022,7 +2034,8 @@ internal fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolea
             zoneTint = ownBubbleTint(look.dark, scheme),
             floatTint = look.floatTint,
             accentTint = look.accentTint,
-            quiet = look.quiet
+            quiet = look.quiet,
+            liquidZones = look.liquidZones
         )
     }
     val ink = if (!mine) scheme.onSurface else ownBubbleInk(look, scheme)
@@ -3273,31 +3286,27 @@ private fun ReplyChips(replies: List<String>, onPick: (String) -> Unit) {
     ) {
         var shown by remember { mutableStateOf(replies) }
         if (replies.isNotEmpty()) shown = replies
+        // The chips come in one after the other, as Material's FAB menu staggers its items; new replies start again.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButtonMenu.kt#FloatingActionButtonMenuItemColumn
+        // not ported: FloatingActionButtonMenuItemColumn (in ui/component/StaggeredEntrance.kt#rememberVisibleCount)
+        val visibleCount = androidx.compose.runtime.key(shown) { com.yaz.sms.ui.component.rememberVisibleCount(true, shown.size) }
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, bottom = 8.dp)
         ) {
-            // Each chip pops in as a small component, on the theme's spring (MotionScheme.expressive()'s fastSpatialSpec).
             shown.forEachIndexed { i, reply ->
-                val pop = remember(reply) { Animatable(0f) }
-                LaunchedEffect(reply) {
-                    kotlinx.coroutines.delay(70L * i)
-                    pop.animateTo(1f, motion.fastSpatialSpec())
-                }
-                FloatingPane(
-                    shape = CircleShape,
-                    onClick = { onPick(reply) },
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = 0.7f + 0.3f * pop.value
-                        scaleY = 0.7f + 0.3f * pop.value
-                        alpha = pop.value.coerceIn(0f, 1f)
-                    }
-                ) {
-                    // 48 dp at least, the words centred in it (the node lays out at least that and centres its content).
-                    Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
-                        // Up to two lines, broken between words, when a reply is wider than the row (the 200 % font, a longer language).
-                        Text(reply, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                androidx.compose.runtime.key(shown) {
+                    FloatingPane(
+                        shape = CircleShape,
+                        onClick = { onPick(reply) },
+                        modifier = Modifier.staggeredItem(i < visibleCount)
+                    ) {
+                        // 48 dp at least, the words centred in it (the node lays out at least that and centres its content).
+                        Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                            // Up to two lines, broken between words, when a reply is wider than the row (the 200 % font, a longer language).
+                            Text(reply, style = MaterialTheme.typography.labelLarge, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                        }
                     }
                 }
             }

@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import kotlinx.coroutines.delay
+import com.yaz.sms.ui.component.popIn
 import kotlinx.coroutines.launch
 import com.yaz.sms.core.dial.NumberActions
 import com.yaz.sms.core.mms.mediaWord
@@ -359,9 +359,9 @@ private const val PEEK_MESSAGES = 4
  * shape by its index and the count. Every action that takes nothing away in a first group, in Peek's order; the
  * dangerous ones in a last group, text and leadingIcon in the error colour. Each row is DropdownMenuItemContent's: the
  * whole row the tap target, at least 48 dp high, its leadingIcon and text one group centred both ways. The column is
- * GlassMenu's width, 280 dp at most. As HoldMenu's HoldPalette, each group grows in a beat after the one above it
- * ([popIn]) and each row rises into it, one after the other, on the theme's fast spatial spring (Suite U19); a tap hands
- * the action to [onPick], which runs it once Peek is gone.
+ * GlassMenu's width, 280 dp at most. As HoldMenu's HoldPalette, the whole column comes in as Material's menu does
+ * (HoldMenu.kt's popIn), its rows with no entrance of their own; a tap hands the action to [onPick], which runs it once
+ * Peek is gone.
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuItemContent
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/HoldMenu.kt#HoldPalette
  * not ported: DropdownMenuItemContent (GlassMenu.kt's own port of it, which its DropdownMenuItem draws each row with)
@@ -370,43 +370,27 @@ private const val PEEK_MESSAGES = 4
  */
 @Composable
 private fun PeekGroups(actions: List<HoldAction>, onPick: (HoldAction) -> Unit) {
-    val motion = MaterialTheme.motionScheme
     val groups = listOf(actions.filterNot { it.danger }, actions.filter { it.danger }).filter { it.isNotEmpty() }
     // Over the blurred screen in a window of its own the groups float on no backdrop, as HoldMenu's do.
     CompositionLocalProvider(LocalGlassBackdrop provides null) {
-        Column(Modifier.widthIn(max = PeekMenuWidth), verticalArrangement = Arrangement.spacedBy(GroupSpacing)) {
+        Column(Modifier.popIn().widthIn(max = PeekMenuWidth), verticalArrangement = Arrangement.spacedBy(GroupSpacing)) {
             groups.forEachIndexed { index, group ->
-                Box(Modifier.popIn(index + 1)) {
-                    DropdownMenuGroup(index = index, count = groups.size) {
-                        group.forEachIndexed { i, action ->
-                            val order = groups.take(index).sumOf { it.size } + i
-                            val rise = remember { Animatable(1f) }
-                            LaunchedEffect(Unit) {
-                                delay(30L * order)
-                                rise.animateTo(0f, motion.fastSpatialSpec())
-                            }
-                            val color = if (action.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                            Box(
-                                Modifier.graphicsLayer {
-                                    translationY = rise.value * 8.dp.toPx()
-                                    alpha = (1f - rise.value).coerceIn(0f, 1f)
-                                }
-                            ) {
-                                DropdownMenuItem(
-                                    text = action.label,
-                                    onClick = { onPick(action) },
-                                    color = color,
-                                    leadingIcon = {
-                                        Icon(
-                                            action.icon,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                            tint = if (action.danger) color else LocalContentColor.current
-                                        )
-                                    }
+                DropdownMenuGroup(index = index, count = groups.size) {
+                    group.forEach { action ->
+                        val color = if (action.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        DropdownMenuItem(
+                            text = action.label,
+                            onClick = { onPick(action) },
+                            color = color,
+                            leadingIcon = {
+                                Icon(
+                                    action.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = if (action.danger) color else LocalContentColor.current
                                 )
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -416,25 +400,3 @@ private fun PeekGroups(actions: List<HoldAction>, onPick: (HoldAction) -> Unit) 
 
 // GlassMenu.kt's MenuWidth (private there): the grouped menu's width, as HoldMenu's HoldMenuWidth.
 private val PeekMenuWidth = 280.dp
-
-/**
- * Grows from small with a spring, the second part a beat after the first: HoldMenu's popIn, on the theme's fast spatial
- * spring (Suite U19) where HoldMenu keeps its own.
- * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/HoldMenu.kt#popIn
- * not ported: HoldPalette (PeekGroups above is its port)
- */
-@Composable
-private fun Modifier.popIn(order: Int): Modifier {
-    val motion = MaterialTheme.motionScheme
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(30L * order)
-        grow.animateTo(1f, motion.fastSpatialSpec())
-    }
-    return graphicsLayer {
-        val s = 0.6f + 0.4f * grow.value
-        scaleX = s
-        scaleY = s
-        alpha = grow.value.coerceIn(0f, 1f)
-    }
-}

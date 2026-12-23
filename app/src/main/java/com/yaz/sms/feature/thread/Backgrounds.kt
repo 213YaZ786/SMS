@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.yaz.sms.ui.component.staggeredItem
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -129,7 +130,7 @@ internal fun sceneLook(code: String?, base: GlassLook, hour: Int, surface: Color
         val halos = lights.map { l ->
             Halo(l.x, l.y, 0.35f + 0.45f * l.share, Color(0xFF000000 or l.rgb.toLong()).copy(alpha = if (dark) 0.40f else 0.62f))
         }
-        return GlassLook(dark, ground, halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet)
+        return GlassLook(dark, ground, halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet, liquidZones = base.liquidZones)
     }
     if (code.startsWith(COLOR)) {
         // A person's colour: its light, with two neighbours of its hue around it.
@@ -142,7 +143,7 @@ internal fun sceneLook(code: String?, base: GlassLook, hour: Int, surface: Color
             Halo(x, y, radius, l.copy(alpha = (if (dark) nightStrength else dayStrength)[i]))
         }
         val ground = lerp(c, surface, if (dark) 0.88f else 0.9f)
-        return GlassLook(dark, ground, halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet)
+        return GlassLook(dark, ground, halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet, liquidZones = base.liquidZones)
     }
     val scene = Scene.entries.firstOrNull { it.code == code } ?: return base
     val palette = if (scene == Scene.SKY) skyAt(hour) else palettes[scene] ?: return base
@@ -150,7 +151,7 @@ internal fun sceneLook(code: String?, base: GlassLook, hour: Int, surface: Color
         val (x, y, radius) = spots[i]
         Halo(x, y, radius, Color(c).copy(alpha = (if (dark) nightStrength else dayStrength)[i]))
     }
-    return GlassLook(dark, Color(if (dark) palette.night else palette.day), halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet)
+    return GlassLook(dark, Color(if (dark) palette.night else palette.day), halos, base.zoneTint, base.floatTint, base.accentTint, quiet = base.quiet, liquidZones = base.liquidZones)
 }
 
 internal const val PHOTO = "photo:"
@@ -290,6 +291,10 @@ internal fun BackgroundSheet(current: String?, base: GlassLook, theirPhoto: Stri
                         })
                     }
                 }
+                // The tiles come in one after the other, the count held here, over them all, as Material's FAB menu holds its own.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButtonMenu.kt#FloatingActionButtonMenuItemColumn
+                // not ported: FloatingActionButtonMenuItemColumn (in ui/component/StaggeredEntrance.kt#rememberVisibleCount)
+                val visibleCount = com.yaz.sms.ui.component.rememberVisibleCount(true, tiles.size)
                 BalancedFlow(
                     labels = tiles.map { it.label },
                     style = MaterialTheme.typography.labelMedium,
@@ -298,7 +303,7 @@ internal fun BackgroundSheet(current: String?, base: GlassLook, theirPhoto: Stri
                     maxPerRow = 3
                 ) { i, tileModifier ->
                     val t = tiles[i]
-                    SceneTile(t.look, t.label, t.chosen, i, t.icon, t.doodles, tileModifier, t.onClick)
+                    SceneTile(t.look, t.label, t.chosen, i < visibleCount, t.icon, t.doodles, tileModifier, t.onClick)
                 }
             }
         }
@@ -312,26 +317,14 @@ private class SceneChoice(val look: GlassLook?, val label: String, val chosen: B
 
 /** One background as a small conversation in its light; [look] null shows a photo's place. */
 @Composable
-private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, order: Int, icon: Boolean, doodles: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val pop = remember { Animatable(0f) }
-    // A tile popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-    val motion = MaterialTheme.motionScheme
-    LaunchedEffect(Unit) {
-        delay(order * 30L)
-        pop.animateTo(1f, motion.fastSpatialSpec())
-    }
+private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, visible: Boolean, icon: Boolean, doodles: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val bubble = if (look?.dark ?: false) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
     // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
     val shape = ShapeDefaults.Large
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.graphicsLayer {
-            scaleX = 0.8f + 0.2f * pop.value
-            scaleY = 0.8f + 0.2f * pop.value
-            alpha = pop.value.coerceIn(0f, 1f)
-        }
+        modifier = modifier.staggeredItem(visible)
     ) {
         Box(
             Modifier

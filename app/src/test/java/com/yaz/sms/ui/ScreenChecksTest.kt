@@ -150,6 +150,34 @@ class ScreenChecksTest {
         }
     }
 
+    // Each of the guide's words is its own finding, and so is a Start held back; a hand's side and an open Start are none.
+    // As the other rules' samples, the faulty then the healthy one, for what RedundantDescriptionCheck's way finds.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/RedundantDescriptionCheck.java#runCheckOnHierarchy
+    @Test
+    fun guide() {
+        compose.activity.setContent {
+            Column {
+                if (healthy) {
+                    BasicText("Left-handed, buttons on the left")
+                    Box(Modifier.size(60.dp).clickable(role = Role.Button) {}.semantics { contentDescription = "Start" })
+                } else {
+                    BasicText("Welcome to Language")
+                    BasicText("2 left")
+                    BasicText("Still needed: Microphone")
+                    BasicText("Tap to allow it")
+                    Box(Modifier.size(60.dp).clickable(enabled = false, role = Role.Button) {}.semantics { contentDescription = "Start" })
+                }
+            }
+        }
+        fun findings(): Int {
+            compose.waitForIdle()
+            return screenFindings("no picture", emptyList()).count { it.split(" | ")[1] == "guide" }
+        }
+        assertEquals(5, findings())
+        healthy = true
+        assertEquals(0, findings())
+    }
+
     // One sample, the rule found or not.
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/BoundsAssertions.kt#assertTouchWidthIsEqualTo
     private fun assertFound(rule: String, expected: Boolean, content: @Composable () -> Unit) {

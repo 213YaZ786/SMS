@@ -104,7 +104,7 @@ fun MediaTile(part: MmsPart, mine: Boolean, held: Boolean = false, onMore: (() -
     val sound = ContentType.isAudioType(part.contentType) && (kind == MediaCheck.Kind.AUDIO || kind == MediaCheck.Kind.VIDEO)
     if (!shown && sound) {
         HeldTile(
-            "Sound from an unknown number, tap to load",
+            "Sound from an unknown number",
             AppIcons.Mic,
             interactive
         ) { shown = true }
@@ -504,7 +504,7 @@ private fun HeldTile(label: String, icon: androidx.compose.ui.graphics.vector.Im
         icon = icon,
         name = label,
         detail = null,
-        modifier = if (!interactive) Modifier else Modifier.clip(shape).clickable {
+        modifier = if (!interactive) Modifier else Modifier.clip(shape).clickable(onClickLabel = "Load") {
             haptics.tick()
             onShow()
         }

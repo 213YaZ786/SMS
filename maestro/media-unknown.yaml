@@ -9,7 +9,7 @@ appId: com.yaz.sms.debug
 - assertVisible:
     text: "Photo"
     above: "T-held-photo"
-- assertNotVisible: "Photo from an unknown number, tap to show"
+- assertNotVisible: "Photo from an unknown number"
 # The setting off: the same photo waits for a tap.
 - tapOn: "Back"
 - tapOn: "Settings"
@@ -24,10 +24,10 @@ appId: com.yaz.sms.debug
     visible: "T-held-photo"
     timeout: 10000
 - assertVisible:
-    text: "Photo from an unknown number, tap to show"
+    text: "Photo from an unknown number"
     above: "T-held-photo"
 - tapOn:
-    text: "Photo from an unknown number, tap to show"
+    text: "Photo from an unknown number"
     above: "T-held-photo"
 - assertVisible:
     text: "Photo"

@@ -34,6 +34,8 @@ import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import com.yaz.sms.ui.component.rememberVisibleCount
+import com.yaz.sms.ui.component.staggeredItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -381,26 +383,21 @@ private fun PinnedFaceItem(c: Conversation, face: PinnedFace, selected: Boolean?
 /** The digits roll up into place one after the other, as Dialer's timer does. */
 @Composable
 private fun RollingCode(text: String) {
-    // Each digit a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-    val motion = MaterialTheme.motionScheme
-    Row {
-        text.forEachIndexed { i, c ->
-            val roll = remember(text) { androidx.compose.animation.core.Animatable(0f) }
-            androidx.compose.runtime.LaunchedEffect(text) {
-                kotlinx.coroutines.delay(i * 45L)
-                roll.animateTo(1f, motion.fastSpatialSpec())
+    // The digits come in one after the other, as Material's FAB menu staggers its items; a new code starts again.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButtonMenu.kt#FloatingActionButtonMenuItemColumn
+    // not ported: FloatingActionButtonMenuItemColumn (in ui/component/StaggeredEntrance.kt#rememberVisibleCount)
+    key(text) {
+        val visibleCount = rememberVisibleCount(true, text.length)
+        Row {
+            text.forEachIndexed { i, c ->
+                Text(
+                    c.toString(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.staggeredItem(i < visibleCount)
+                )
             }
-            Text(
-                c.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.graphicsLayer {
-                    translationY = (1f - roll.value) * 40f
-                    alpha = roll.value.coerceIn(0f, 1f)
-                }
-            )
         }
     }
 }

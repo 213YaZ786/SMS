@@ -217,10 +217,10 @@ internal fun PictureCell(part: MmsPart, modifier: Modifier, held: Boolean = fals
     if (!open) {
         // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
         Box(
-            modifier.aspectRatio(1f).clip(ShapeDefaults.Large).background(MaterialTheme.colorScheme.surfaceVariant).clickable { open = true },
+            modifier.aspectRatio(1f).clip(ShapeDefaults.Large).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClickLabel = "Show") { open = true },
             contentAlignment = Alignment.Center
         ) {
-            Icon(if (ContentType.isVideoType(part.contentType)) AppIcons.Play else AppIcons.Image, contentDescription = "From an unknown number, tap to show")
+            Icon(if (ContentType.isVideoType(part.contentType)) AppIcons.Play else AppIcons.Image, contentDescription = "From an unknown number")
         }
         return
     }

@@ -1,6 +1,5 @@
 package com.yaz.sms.feature.thread
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +11,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +53,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
-import kotlinx.coroutines.delay
+import com.yaz.sms.ui.component.rememberVisibleCount
+import com.yaz.sms.ui.component.staggeredItem
 
 /** What the + offers to send with the text. */
 enum class Drop(val icon: ImageVector, val label: String) {
@@ -149,6 +148,10 @@ fun AttachArc(open: Boolean, onOpen: (Boolean) -> Unit, drops: List<Drop> = Drop
 @Composable
 fun AttachTiles(drops: List<Drop>, onPick: (Drop) -> Unit) {
     val haptics = rememberHaptics()
+    // One after the other, as Material's FAB menu staggers its items (Modules' StaggeredEntrance.kt).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButtonMenu.kt#FloatingActionButtonMenuItemColumn
+    // not ported: FloatingActionButtonMenuItemColumn (in ui/component/StaggeredEntrance.kt#rememberVisibleCount)
+    val visibleCount = rememberVisibleCount(true, drops.size)
     // Four to a row at most, as even as the count allows (7: 4 and 3, 6: 3 and 3), measured from the names, the
     // font and the width (BalancedFlow, MessageMenu.kt, from PersonActions), each row spread over the whole width.
     BalancedFlow(
@@ -160,32 +163,19 @@ fun AttachTiles(drops: List<Drop>, onPick: (Drop) -> Unit) {
         fill = true
     ) { i, tileModifier ->
         val drop = drops[i]
-        Tile(drop, order = i, tileModifier) {
+        Tile(drop, visible = i < visibleCount, tileModifier) {
             haptics.firm()
             onPick(drop)
         }
     }
 }
 
-/** One of them: a round of glass with the icon, its name under it; pops in a little after the one before. */
+/** One of them: a round of glass with the icon, its name under it; comes in once [visible]. */
 @Composable
-private fun Tile(drop: Drop, order: Int, modifier: Modifier, onClick: () -> Unit) {
-    val pop = remember { Animatable(0f) }
-    // A tile popping in, a small component's spatial move: MotionScheme.expressive()'s fastSpatialSpec.
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-    val motion = MaterialTheme.motionScheme
-    LaunchedEffect(Unit) {
-        delay(35L * order)
-        pop.animateTo(1f, motion.fastSpatialSpec())
-    }
+private fun Tile(drop: Drop, visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.graphicsLayer {
-            scaleX = 0.5f + 0.5f * pop.value
-            scaleY = 0.5f + 0.5f * pop.value
-            alpha = pop.value.coerceIn(0f, 1f)
-            translationY = (1f - pop.value) * 30f
-        }
+        modifier = modifier.staggeredItem(visible)
     ) {
         FloatingPane(shape = CircleShape, onClick = onClick, modifier = Modifier.size(58.dp)) {
             Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {

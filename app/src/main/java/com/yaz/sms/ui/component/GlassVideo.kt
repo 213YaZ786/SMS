@@ -19,7 +19,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
@@ -497,7 +497,13 @@ fun GlassVideo(
         levelEnds++
     }
 
-    val levelLift = animateDpAsState(if (shown) (-96).dp else 0.dp, label = "levelLift")
+    // The lift, a small component's move: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (platform: the app's theme supplies it)
+    val levelLift = animateDpAsState(
+        if (shown) (-96).dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "levelLift"
+    )
+    val fastSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
         Box(
@@ -520,8 +526,11 @@ fun GlassVideo(
         // (https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedVisibilitySamples.kt#AnimatedVisibilityWithBooleanVisibleParamNoReceiver).
         AnimatedVisibility(
             visible = failed,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            // PlayerControlViewLayoutManager's fades, linear over 250 ms.
+            // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+            enter = fadeIn(tween(DURATION_FOR_SHOWING_ANIMATION_MS, easing = LinearEasing)),
+            // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+            exit = fadeOut(tween(DURATION_FOR_HIDING_ANIMATION_MS, easing = LinearEasing)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             Text(
@@ -674,8 +683,10 @@ fun GlassVideo(
             // res/layout/player.xml: centred over the film, hidden at Finalize). Above the play buttons when they show.
             AnimatedVisibility(
                 visible = levelShown,
-                enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                // PlayerControlViewLayoutManager's fades, linear over 250 ms, no scale.
+                // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+                enter = fadeIn(tween(DURATION_FOR_SHOWING_ANIMATION_MS, easing = LinearEasing)),
+                exit = fadeOut(tween(DURATION_FOR_HIDING_ANIMATION_MS, easing = LinearEasing)),
                 modifier = Modifier
                     .align(Alignment.Center)
                     // The lift when the play buttons show is animated, read in the offset lambda (no recomposition per frame).
@@ -728,8 +739,11 @@ fun GlassVideo(
 
             AnimatedVisibility(
                 visible = shown,
-                enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                // The controls' fade, as above.
+                // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+                enter = fadeIn(tween(DURATION_FOR_SHOWING_ANIMATION_MS, easing = LinearEasing)),
+                // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+                exit = fadeOut(tween(DURATION_FOR_HIDING_ANIMATION_MS, easing = LinearEasing)),
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 Row(
@@ -766,8 +780,12 @@ fun GlassVideo(
 
             AnimatedVisibility(
                 visible = shown,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                // The bottom bar also goes down by its own height (ofTranslationY), on ObjectAnimator's default interpolator.
+                // https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#ofTranslationY
+                enter = fadeIn(tween(DURATION_FOR_SHOWING_ANIMATION_MS, easing = LinearEasing)) +
+                    slideInVertically(tween(DURATION_FOR_SHOWING_ANIMATION_MS, easing = AccelerateDecelerate)) { it },
+                exit = fadeOut(tween(DURATION_FOR_HIDING_ANIMATION_MS, easing = LinearEasing)) +
+                    slideOutVertically(tween(DURATION_FOR_HIDING_ANIMATION_MS, easing = AccelerateDecelerate)) { it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -778,8 +796,11 @@ fun GlassVideo(
                 Column(horizontalAlignment = Alignment.End) {
                     AnimatedVisibility(
                         visible = menu,
-                        enter = fadeIn() + scaleIn(initialScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
-                        exit = fadeOut() + scaleOut(targetScale = 0.9f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f))
+                        // Material's menu motion, from the corner of the speed it opens from.
+                        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuContent
+                        // not ported: DropdownMenuContent (platform: only its motion, the pane is the player's)
+                        enter = fadeIn(fastEffectsSpec) + scaleIn(fastSpatialSpec, initialScale = 0.8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+                        exit = fadeOut(fastEffectsSpec) + scaleOut(fastSpatialSpec, targetScale = 0.8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f))
                     ) {
                         GlassPane(shape = androidx.compose.material3.ShapeDefaults.ExtraLarge, modifier = Modifier.padding(bottom = 10.dp)) {
                             Column(Modifier.padding(vertical = 6.dp)) {
@@ -895,7 +916,7 @@ fun DarkGround(content: @Composable () -> Unit) {
     val night = remember(scheme) { scheme.onDarkGround() }
     // The page's quiet glass goes on in the player (Haze's materials, https://github.com/chrisbanes/haze/blob/main/haze-materials/src/commonMain/kotlin/dev/chrisbanes/haze/blur/materials/HazeMaterials.kt;
     // the long press menu's pane, dialogGlass; the user, 2026-11-01).
-    val look = rememberGlassLook(night, enabled = LocalGlass.current != null, quiet = LocalGlass.current?.quiet == true)
+    val look = rememberGlassLook(night, enabled = LocalGlass.current != null, quiet = LocalGlass.current?.quiet == true, liquidZones = LocalGlass.current?.liquidZones == true)
     MaterialTheme(colorScheme = night) {
         CompositionLocalProvider(LocalGlass provides look, content = content)
     }
@@ -1172,7 +1193,7 @@ private fun SimpleAlignInColumn(scope: ColumnScope, isForward: Boolean, seconds:
 private fun RoundGlass(icon: ImageVector, label: String, size: Dp, accent: Boolean = false, onClick: () -> Unit) {
     GlassPane(shape = CircleShape, accent = accent, onClick = onClick, modifier = Modifier.size(size)) {
         // Play, pause and replay fade into one another instead of swapping in a frame.
-        Crossfade(targetState = icon, animationSpec = tween(150), label = "roundGlassIcon") { shownIcon ->
+        Crossfade(targetState = icon, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "roundGlassIcon") { shownIcon ->
             Icon(shownIcon, contentDescription = label, modifier = Modifier.size(size * 0.46f))
         }
     }
@@ -1196,7 +1217,10 @@ private fun GlassPane(
     val color = if (accent) scheme.onPrimaryContainer else scheme.onSurface
     val presses = remember { MutableInteractionSource() }
     val pressed by presses.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "press")
+    // A press, as RoundAction's: MotionScheme.expressive()'s fastSpatialSpec.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (platform: the app's theme supplies it)
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "press")
     CompositionLocalProvider(LocalContentColor provides color) {
         Box(
             contentAlignment = Alignment.Center,
@@ -1245,6 +1269,12 @@ private fun speedLabel(speed: Float): String =
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private const val HIDE_AFTER_MS = 3_000L
+// https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#L36-L37
+private const val DURATION_FOR_HIDING_ANIMATION_MS = 250
+private const val DURATION_FOR_SHOWING_ANIMATION_MS = 250
+// ObjectAnimator's default interpolator, which ofTranslationY runs on.
+// https://raw.githubusercontent.com/androidx/media/release/libraries/ui/src/main/java/androidx/media3/ui/PlayerControlViewLayoutManager.java#ofTranslationY
+private val AccelerateDecelerate = Easing { android.view.animation.AccelerateDecelerateInterpolator().getInterpolation(it) }
 private const val POSITION_EVERY_MS = 250L
 private const val JUMP_MS = 10_000L
 

@@ -68,7 +68,6 @@ import com.yaz.sms.ui.component.ZoneAlertDialog
 import com.yaz.sms.ui.component.rememberDialogNameState
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
-import kotlinx.coroutines.delay
 
 /**
  * A new poll: a question and two to six choices, each in the app's own name field (DialogNameField), laid out as Frontr's
@@ -221,14 +220,13 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
             Text(poll.question, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content), fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
+        // The bars grow in one after the other as the poll is first shown, as Material's FAB menu staggers its items.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButtonMenu.kt#FloatingActionButtonMenuItemColumn
+        // not ported: FloatingActionButtonMenuItemColumn (in ui/component/StaggeredEntrance.kt#rememberVisibleCount)
+        val visibleCount = com.yaz.sms.ui.component.rememberVisibleCount(true, poll.options.size)
         poll.options.forEachIndexed { i, option ->
             val share = if (total > 0) votes[i] / total.toFloat() else 0f
-            // The bars grow in as the poll is first shown, then follow each vote.
-            val grown = remember { Animatable(0f) }
-            LaunchedEffect(Unit) {
-                delay(60L * i)
-                grown.animateTo(1f, motion.slowSpatialSpec())
-            }
+            val grown by animateFloatAsState(if (i < visibleCount) 1f else 0f, motion.slowSpatialSpec(), label = "grown")
             val fill by animateFloatAsState(share, motion.defaultSpatialSpec(), label = "share")
             val chosen = i == myChoice
             val press = remember { Animatable(1f) }
@@ -249,7 +247,7 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
                     .drawBehind {
                         val r = CornerRadius(ShapeDefaults.Large.topStart.toPx(size, this))
                         drawRoundRect(track, cornerRadius = r)
-                        val w = size.width * fill * grown.value
+                        val w = size.width * fill * grown
                         // Light enough for the choice's words on it (point 78: 4.5:1 measured on the pictures).
                         if (w > 0f) drawRoundRect(accent.copy(alpha = if (chosen) 0.28f else 0.14f), size = Size(w, size.height), cornerRadius = r)
                     }

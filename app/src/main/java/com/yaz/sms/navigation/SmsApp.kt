@@ -219,12 +219,12 @@ private fun SmsNavHost(navController: NavHostController, wide: Boolean) {
     NavHost(
         navController = navController,
         startDestination = Routes.MAIN,
-        // Opening scales up from slightly small, going back scales down, the
-        // same motion as the other apps.
-        enterTransition = { scaleIn(initialScale = 0.94f, animationSpec = motion.defaultSpatialSpec()) + fadeIn(animationSpec = motion.defaultEffectsSpec()) },
+        // Opening scales up from slightly small, going back scales down, at Material's fade through start scale.
+        // https://raw.githubusercontent.com/material-components/material-components-android/master/lib/java/com/google/android/material/transition/MaterialFadeThrough.java#DEFAULT_START_SCALE
+        enterTransition = { scaleIn(initialScale = 0.92f, animationSpec = motion.defaultSpatialSpec()) + fadeIn(animationSpec = motion.defaultEffectsSpec()) },
         exitTransition = { fadeOut(animationSpec = motion.defaultEffectsSpec()) },
         popEnterTransition = { fadeIn(animationSpec = motion.defaultEffectsSpec()) },
-        popExitTransition = { scaleOut(targetScale = 0.94f, animationSpec = motion.defaultSpatialSpec()) + fadeOut(animationSpec = motion.defaultEffectsSpec()) },
+        popExitTransition = { scaleOut(targetScale = 0.92f, animationSpec = motion.defaultSpatialSpec()) + fadeOut(animationSpec = motion.defaultEffectsSpec()) },
         modifier = Modifier.fillMaxSize()
     ) {
         composable(Routes.MAIN) {
