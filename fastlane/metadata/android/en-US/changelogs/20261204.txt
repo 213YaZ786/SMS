@@ -1,0 +1,8 @@
+New
+A "New message" shortcut on the app icon.
+Fixes
+Selection, search and scrolling behave in the list and in conversations. Back closes the + tiles first.
+Words on your own messages are easier to read. Send errors say why. Unanswered calls log as missed.
+New message opens the keyboard, with a number pad. Muted films leave your music playing.
+Security
+The door for our phone app opens only to apps signed with our key.
