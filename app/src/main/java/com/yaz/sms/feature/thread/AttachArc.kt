@@ -32,6 +32,29 @@ import com.yaz.sms.ui.component.FloatingPane
 import androidx.compose.foundation.clickable
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
+import com.yaz.sms.ui.component.LABEL_CONTRAST
+import com.yaz.sms.ui.component.calculateContrast
+import com.yaz.sms.ui.component.rememberCrossWindowBlur
+import com.yaz.sms.ui.component.washedGround
+import com.yaz.sms.ui.glass.LocalGlass
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import kotlinx.coroutines.delay
 
 /** What the + offers to send with the text. */
@@ -181,6 +204,161 @@ private fun Tile(drop: Drop, order: Int, modifier: Modifier, onClick: () -> Unit
                 .clickable(interactionSource = null, indication = null, onClick = onClick),
             halo = true
         )
+    }
+}
+
+/**
+ * How far what lies behind the tiles is put back, 0 to 1: it follows the tiles on the theme's effects spring, the one
+ * their own fade out takes.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+ * not ported: expressive (platform: the Material library supplies it, the app's theme reads it)
+ */
+@Composable
+internal fun behindTilesProgress(tiles: AttachTilesState): State<Float> =
+    animateFloatAsState(if (tiles.isVisible) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "behind")
+
+/**
+ * The conversation blurred while the tiles are out, with the radius of the long press menus, BlurBehind's: 16 dp by day,
+ * 8 by night, nothing below Android 12. Modifier.blur's bounded edge treatment, clamped and clipped, its radius times
+ * [progress] read in the layer block; at 0 there is no effect and no clip.
+ * Named apart from androidx's blur, which the screen imports.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/draw/Blur.kt#blur
+ * not ported: the Unbounded, two radius, BlurRadiusSpec and BlurScope forms of blur (platform: one clamped uniform radius)
+ */
+@Composable
+internal fun Modifier.blurBehindTiles(progress: () -> Float): Modifier {
+    val radius = if (LocalGlass.current?.dark != true) 16.dp else 8.dp
+    val supported = rememberCrossWindowBlur()
+    return graphicsLayer {
+        val blurPixels = if (supported) radius.toPx() * progress().coerceIn(0f, 1f) else 0f
+        // Only non-zero blur radii are valid BlurEffect parameters
+        this.renderEffect = if (blurPixels > 0f) BlurEffect(blurPixels, blurPixels, TileMode.Clamp) else null
+        this.shape = RectangleShape
+        this.clip = blurPixels > 0f
+    }
+}
+
+private const val MIN_ALPHA_SEARCH_MAX_ITERATIONS = 10
+private const val MIN_ALPHA_SEARCH_PRECISION = 1
+
+/**
+ * ColorUtils.calculateMinimumAlpha, the alpha searched being the veil's: the lowest opacity of a veil of [background]'s
+ * colour at which [foreground] keeps [minContrastRatio] over the worst ground the veil can lie on, black under a light
+ * veil and white under a dark one. -1 when even the opaque veil does not reach it. Its contrast is this app's
+ * calculateContrast on washedGround.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#L199-L237
+ */
+internal fun calculateMinimumAlpha(foreground: Color, background: Color, minContrastRatio: Double): Int {
+    require(background.alpha >= 1f) { "background can not be translucent" }
+    val worstGround = if (foreground.luminance() < background.luminance()) Color.Black else Color.White
+
+    fun ratioAt(testAlpha: Int): Double =
+        calculateContrast(foreground, washedGround(worstGround, background.copy(alpha = testAlpha / 255f)))
+
+    // First lets check that a fully opaque veil has sufficient contrast
+    var testRatio = ratioAt(255)
+    if (testRatio < minContrastRatio) {
+        // Fully opaque veil does not have sufficient contrast, return error
+        return -1
+    }
+
+    // Binary search to find a value with the minimum value which provides sufficient contrast
+    var numIterations = 0
+    var minAlpha = 0
+    var maxAlpha = 255
+
+    while (numIterations <= MIN_ALPHA_SEARCH_MAX_ITERATIONS &&
+        (maxAlpha - minAlpha) > MIN_ALPHA_SEARCH_PRECISION
+    ) {
+        val testAlpha = (minAlpha + maxAlpha) / 2
+
+        testRatio = ratioAt(testAlpha)
+
+        if (testRatio < minContrastRatio) {
+            minAlpha = testAlpha
+        } else {
+            maxAlpha = testAlpha
+        }
+
+        numIterations++
+    }
+
+    // Conservatively return the max of the range of possible alphas, which is known to pass.
+    return maxAlpha
+}
+
+/** The veil's opacity for the tiles' names in [text] on the page's colour [ground]; opaque when nothing else reads. */
+internal fun veilOpacity(text: Color, ground: Color): Float {
+    val alpha = calculateMinimumAlpha(text, ground.copy(alpha = 1f), LABEL_CONTRAST)
+    return if (alpha < 0) 1f else alpha / 255f
+}
+
+/**
+ * The veil over the conversation, under the tiles: Material's Scrim in the page's own colour, as opaque as the tiles'
+ * names need. While the tiles are out a touch on it puts them away; going, it takes no touch; gone, it is not there.
+ */
+@Composable
+internal fun AttachVeil(tiles: AttachTilesState, progress: State<Float>) {
+    val visible = tiles.isVisible
+    val drawn by remember(visible) { derivedStateOf { visible || progress.value > 0f } }
+    if (!drawn) return
+    val color = LocalGlass.current?.ground ?: MaterialTheme.colorScheme.background
+    val text = MaterialTheme.colorScheme.onBackground
+    val opacity = remember(text, color) { veilOpacity(text, color) }
+    Scrim(
+        contentDescription = "Close",
+        onClick = if (visible) ({ tiles.showAttachmentSourcePicker = false }) else null,
+        alpha = { opacity * progress.value },
+        color = color
+    )
+}
+
+/**
+ * Material 3's Scrim, dismissing at the finger's down as PopupWindow does on a touch outside its content.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Scrim.kt#Scrim
+ */
+@Composable
+private fun Scrim(
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = {},
+    alpha: () -> Float = { 1f },
+    color: Color
+) {
+    if (color.isSpecified) {
+        val dismissEnabled = onClick != null
+        val dismissModifier =
+            if (dismissEnabled) {
+                Modifier.pointerInput(onClick) { onTouchEvent(onClick) }
+                    .semantics(mergeDescendants = true) {
+                        traversalIndex = 1f
+                        if (contentDescription != null) {
+                            this.contentDescription = contentDescription
+                        }
+                        onClick {
+                            onClick()
+                            true
+                        }
+                    }
+            } else {
+                Modifier
+            }
+        Canvas(modifier = modifier.fillMaxSize().then(dismissModifier)) {
+            drawRect(color = color, alpha = alpha().coerceIn(0f, 1f))
+        }
+    }
+}
+
+/**
+ * PopupWindow's decor view on a touch outside: dismissed on ACTION_DOWN, the event consumed.
+ * https://raw.githubusercontent.com/LineageOS/android_frameworks_base/lineage-23.0/core/java/android/widget/PopupWindow.java#L2572-L2586
+ * not ported: ACTION_OUTSIDE (platform: one window here), super.onTouchEvent (platform: the tiles take their own touches)
+ */
+private suspend fun PointerInputScope.onTouchEvent(dismiss: () -> Unit) {
+    awaitEachGesture {
+        val event = awaitFirstDown(requireUnconsumed = false)
+        event.consume()
+        dismiss()
     }
 }
 

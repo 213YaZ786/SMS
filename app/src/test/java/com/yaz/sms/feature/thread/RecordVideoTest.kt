@@ -76,6 +76,15 @@ class RecordVideoTest {
     fun startKoinAndComposer() {
         forgetFileRoots()
         Robolectric.setupContentProvider(Films::class.java, "films.test")
+        // The camera app's provider, known to Android by its package, as SistersTest sets one up.
+        // https://robolectric.org/javadoc/latest/org/robolectric/shadows/ShadowPackageManager.html
+        val packages = shadowOf(compose.activity.packageManager)
+        packages.installPackage(android.content.pm.PackageInfo().apply { packageName = "films.app" })
+        packages.addOrUpdateProvider(android.content.pm.ProviderInfo().apply {
+            packageName = "films.app"
+            authority = "films.test"
+            name = Films::class.java.name
+        })
         shadowOf(compose.activity.application).grantPermissions(Manifest.permission.CAMERA)
         startKoin {
             androidContext(compose.activity.applicationContext)
@@ -115,6 +124,16 @@ class RecordVideoTest {
 
     @Test
     fun `a file address adds nothing`() = addsNothing(Activity.RESULT_OK, Uri.parse("file:///data/data/com.yaz.sms/files/settings.json"))
+
+    // This app's own provider behind a user id: ContentResolver opens it (here Robolectric's setupContentProvider
+    // under that authority), PackageManager resolves no owner.
+    // https://raw.githubusercontent.com/robolectric/robolectric/master/robolectric/src/test/java/org/robolectric/android/controller/ContentProviderControllerTest.java#contentProviderShouldBeCreatedBeforeBeingRegistered
+    @Test
+    fun `an address whose owner Android does not resolve adds nothing`() {
+        val authority = "0@${compose.activity.packageName}.mms"
+        Robolectric.setupContentProvider(Films::class.java, authority)
+        addsNothing(Activity.RESULT_OK, Uri.parse("content://$authority/1"))
+    }
 
     @Test
     fun `a camera left without recording adds nothing`() = addsNothing(Activity.RESULT_CANCELED, Uri.parse("content://films.test/1"))

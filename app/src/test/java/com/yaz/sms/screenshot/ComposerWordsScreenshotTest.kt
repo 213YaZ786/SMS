@@ -13,8 +13,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.graphics.Bitmap
+import com.yaz.sms.core.scene.PhotoLight
+import com.yaz.sms.data.settings.SettingsStore
 import com.yaz.sms.di.appModule
+import com.yaz.sms.feature.thread.PHOTO
 import com.yaz.sms.feature.thread.ThreadScreen
+import com.yaz.sms.feature.thread.pictureFile
+import org.koin.core.context.GlobalContext
 import java.io.File
 import org.junit.After
 import org.junit.Before
@@ -104,6 +110,41 @@ class ComposerWordsScreenshotTest : ScreenshotBase() {
     private fun Thread(french: String, arabic: String) {
         val words = if (LocalLayoutDirection.current == LayoutDirection.Rtl) arabic else french
         ThreadScreen(threadId = 2, address = MARIE, draft = words, onBack = {})
+    }
+
+    // The + tapped: the tiles' names over the conversation behind them, which every variant's contrast check reads. As
+    // stylesInChat below taps Aa before its picture.
+    // https://github.com/213YaZ786/SMS/blob/main/app/src/test/java/com/yaz/sms/screenshot/ComposerWordsScreenshotTest.kt#stylesInChat
+    private val openTiles: () -> Unit = {
+        until("devant la gare")()
+        compose.onNode(hasContentDescription("Add a photo, a file or a contact") and hasClickAction()).performClick()
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
+    // https://github.com/213YaZ786/SMS/blob/main/app/src/test/java/com/yaz/sms/screenshot/ComposerWordsScreenshotTest.kt#words
+    @Test
+    fun tiles() = every("composer_tiles", interact = openTiles) {
+        ThreadScreen(threadId = 2, address = MARIE, draft = "", onBack = {})
+    }
+
+    // The same over a photo chosen for the conversation (BackgroundSheet's PHOTO code and file, PictureGround): dark and
+    // light blocks, the hardest ground for words. The photo's code made as Backgrounds.kt's own reading of a photo does.
+    // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/Backgrounds.kt
+    @Test
+    fun tilesOverAPhoto() {
+        val photo = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888)
+        for (x in 0 until photo.width) for (y in 0 until photo.height) {
+            photo.setPixel(x, y, if ((x / 8 + y / 8) % 2 == 0) android.graphics.Color.rgb(20, 40, 90) else android.graphics.Color.rgb(250, 230, 120))
+        }
+        pictureFile(compose.activity, 2).apply { parentFile?.mkdirs() }.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        val pixels = IntArray(photo.width * photo.height)
+        photo.getPixels(pixels, 0, photo.width, 0, 0, photo.width, photo.height)
+        val code = PHOTO + PhotoLight.encode(PhotoLight.of(pixels, photo.width, photo.height))
+        GlobalContext.get().get<SettingsStore>().update { it.copy(backgrounds = it.backgrounds + (2L to code)) }
+        every("composer_tiles_photo", interact = openTiles) {
+            ThreadScreen(threadId = 2, address = MARIE, draft = "", onBack = {})
+        }
     }
 
     @Test

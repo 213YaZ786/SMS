@@ -14,3 +14,5 @@ contrast | composer_send_swap_mid | Hold to record a voice message Send | a fram
 contrast | person_stranger_tablet | Links | the kit's action over its own HeroGlow, 4.35 for 4.5: reported to Modules
 contrast | effect_picker | Send later | a kit button over the effect picker's dimmed thread, 4.01 for 4.5: reported to Modules
 contrast | effect_picker_sms_draft_tablet | By SMS only you see it | the draft's note over the dimmed thread, 4.42 for 4.5
+contrast | composer_tiles | Camera | the field's camera, veiled with the field while the + tiles are out (Composer's veil); the Camera tile does the same
+contrast | composer_tiles_photo_edge_font200 | Subject | large letters over a blurred photo: no one shade holds the ground, the ink is counted as its own ground (1.00)

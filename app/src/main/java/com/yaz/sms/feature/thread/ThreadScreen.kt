@@ -1310,6 +1310,10 @@ private fun ThreadContent(
         }
     ) { padding ->
         val inset = LocalReadableInset.current
+        // While the + tiles are out the whole conversation is blurred under a veil (AttachArc.kt), both in this slot:
+        // the glass of the header, the composer and the tiles bends it and none of them is blurred.
+        val behind = behindTilesProgress(attachTiles)
+        Box(Modifier.fillMaxSize().blurBehindTiles { behind.value }) {
         // The conversation's own photo when one was chosen; else the person's light.
         if (picture != null) PictureGround(picture, com.yaz.sms.ui.glass.LocalGlass.current?.ground ?: MaterialTheme.colorScheme.background)
         else if (doodles) DoodleGround(doodleInk(com.yaz.sms.ui.glass.LocalGlass.current?.dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f), MaterialTheme.colorScheme.onSurface))
@@ -1568,6 +1572,8 @@ private fun ThreadContent(
                 }
             )
         }
+        }
+        AttachVeil(attachTiles, behind)
     }
 }
 

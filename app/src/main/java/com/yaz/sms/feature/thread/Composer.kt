@@ -586,8 +586,10 @@ fun Composer(
     // https://raw.githubusercontent.com/FossifyOrg/Messages/main/app/src/main/kotlin/org/fossify/messages/activities/ThreadActivity.kt#addAttachment
     fun addAttachment(uri: Uri) {
         val owner = context.packageManager.resolveContentProvider(uri.authority.orEmpty(), 0)?.packageName
-        val mimeType = context.contentResolver.getType(uri)
-        if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT || owner == context.packageName || mimeType == null) {
+        // Nothing is asked of a refused address, one with no owner Android resolves included (keepFromKeyboard).
+        val refused = uri.scheme != android.content.ContentResolver.SCHEME_CONTENT || owner == null || owner == context.packageName
+        val mimeType = if (refused) null else context.contentResolver.getType(uri)
+        if (mimeType == null) {
             showToastAtBottom("Could not keep the video")
             return
         }
