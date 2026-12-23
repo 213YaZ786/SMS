@@ -79,7 +79,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
 
     @Test
     fun words() = capture("bubble_words") {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Bubble("Ok", false, null)
             Bubble("Ok", true, Delivery.Sending)
             Bubble("On se voit demain à 14h", true, Delivery.Sent)
@@ -91,7 +91,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
 
     @Test
     fun both_directions() = capture("bubble_directions") {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Bubble("مرحبا بك", false, null)
             Bubble("مرحبا بك في تطبيق الرسائل الجديد الذي يجمع كل ما تحتاجه للتواصل مع أصدقائك", true, Delivery.Read)
             Bubble("Rendez-vous au café مقهى النجوم demain", true, Delivery.Delivered)
@@ -106,7 +106,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
     // Runs of messages of one sender: the corners and the margins by the place in the run (Signal's V2ConversationItemShape).
     @Test
     fun clusters() = capture("bubble_clusters") {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp)) {
             Bubble("Salut", false, null, cluster = Cluster.START)
             Bubble("Tu es là ?", false, null, cluster = Cluster.MIDDLE)
             Bubble("J'arrive dans dix minutes, devant la gare", false, null, cluster = Cluster.END)
@@ -121,7 +121,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
     // (https://github.com/element-hq/element-x-android, TimelineItemEventContentView.kt, TimelineItemFileView.kt).
     @Test
     fun fileTiles() = capture("bubble_files") {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp)) {
             Bubble("", true, Delivery.Delivered, 0.78f, tiles = files().take(1))
             Bubble("La facture dont je te parlais", false, null, 0.78f, tiles = files().take(1))
             Bubble("", false, null, 0.78f, cluster = Cluster.START, tiles = files().drop(1))
@@ -134,7 +134,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
     // (https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/ui/conversation/ConversationMessageView.java).
     @Test
     fun subject() = capture("bubble_subject") {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Bubble("On se voit demain à 14h devant la gare", false, null, subject = "Rendez-vous")
             Bubble("Ok pour moi", true, Delivery.Read, subject = "Re: Rendez-vous")
             Bubble("", false, null, subject = "Joyeux anniversaire")
@@ -146,7 +146,7 @@ class BubbleScreenshotTest : ScreenshotBase() {
 
     @Test
     fun media() = capture("bubble_media") {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Bubble("", true, Delivery.Delivered, 0.78f, pictures(1))
             Bubble("Regarde la vue d'ici", false, null, 0.78f, pictures(1))
             Bubble("", true, Delivery.Sent, 0.78f, pictures(3))

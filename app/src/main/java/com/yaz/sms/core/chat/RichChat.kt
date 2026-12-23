@@ -1501,12 +1501,14 @@ class RichChat(private val context: Context, private val scope: CoroutineScope, 
         val updated = others + (k to link)
         _links.value = updated
         runCatching { file.writeTextAtomically(json.encodeToString(updated)) }
+        ChatDoor.changed(context)
     }
 
     private fun drop(phone: String) {
         val updated = _links.value - key(phone)
         _links.value = updated
         runCatching { file.writeTextAtomically(json.encodeToString(updated)) }
+        ChatDoor.changed(context)
     }
 
     private fun saveRef(msgId: Int, ref: RichRef) {
@@ -1540,8 +1542,9 @@ class RichChat(private val context: Context, private val scope: CoroutineScope, 
     private fun load(): Map<String, ChatLink> =
         runCatching { json.decodeFromString<Map<String, ChatLink>>(file.readText()) }.getOrDefault(emptyMap())
 
-    /** A number by its last nine digits; a person without a number by their chat address. */
-    private fun key(phone: String) = if ('@' in phone) phone.trim().lowercase() else T9.clean(phone).removePrefix("+").takeLast(9)
+    /** A link's key, the same the other apps' door reads by (ChatDoor.key, requests.md point 71).
+     * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/core/chat/RichChat.kt#key */
+    private fun key(phone: String) = ChatDoor.key(phone)
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 

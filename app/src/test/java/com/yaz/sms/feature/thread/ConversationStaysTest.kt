@@ -222,7 +222,7 @@ class ConversationStaysTest {
         val day = dayLabel(Instant.ofEpochMilli(FIRST).atZone(ZoneId.systemDefault()).toLocalDate())
         val list = compose.onAllNodesWithText(day, useUnmergedTree = true).fetchSemanticsNodes().maxBy { it.boundsInRoot.width }.boundsInRoot
         val plus = bounds(tap("Add a photo, a file or a contact"))
-        val send = bounds(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyDescendant(hasContentDescription("Send")))
+        val send = bounds(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasContentDescription("Send"))
         val more = bounds(tap("More"))
         val face = compose.onAllNodesWithContentDescription(", details", substring = true).fetchSemanticsNodes().first().boundsInRoot
         assertEquals("the composer's start", list.left, plus.left, 0.5f)

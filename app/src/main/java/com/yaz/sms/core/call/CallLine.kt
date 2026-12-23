@@ -90,17 +90,19 @@ object CallLine : KoinComponent {
 
     /**
      * The other side ended the call [callId], or it was missed: the ringer stops, the connection finishes with
-     * REMOTE, and a call that was still ringing (not answered, answerInProgress false) leaves a missed call notice.
+     * MISSED when the call was still ringing (not answered, answerInProgress false), so Telecom logs it missed and
+     * not received (requests.md point 70), else with REMOTE; a missed call leaves its notice.
      * Delta Chat's CallCoordinator.onCallEnded: findSession, hasNotifiedBackend = true (the engine already knows it
      * ended), shouldNotifyMissed, teardownSession(session, DisconnectCause.REMOTE), then the missed notification.
-     * https://github.com/deltachat/deltachat-android/blob/main/src/main/java/org/thoughtcrime/securesms/calls/CallCoordinator.java#onCallEnded
+     * https://raw.githubusercontent.com/deltachat/deltachat-android/main/src/main/java/org/thoughtcrime/securesms/calls/CallCoordinator.java#onCallEnded
      * not ported: findSession (one call at a time, CallBook.call)
      * not ported: teardownSession (CallConnection.finish does the same: Telecom, notification, screen)
      * not ported: notifyMessage (the notice is CallNotices.missed)
      * not ported: runOnBackground (this runs on the line's own scope)
      * not ported: getNotificationCenter (CallNotices)
+     * https://raw.githubusercontent.com/deltachat/deltachat-android/main/src/main/java/org/thoughtcrime/securesms/calls/CallCoordinator.java#onCallEnded
      */
-    private fun onCallEnded(appContext: Context, callId: Int) {
+    internal fun onCallEnded(appContext: Context, callId: Int) {
         val shouldNotifyMissed: Boolean
         val notifyPhone: String
         val notifyVideo: Boolean
@@ -120,7 +122,7 @@ object CallLine : KoinComponent {
         Ringer.stop()
         val connection = CallBook.connection
         if (connection != null) {
-            connection.finish(DisconnectCause.REMOTE)
+            connection.finish(if (shouldNotifyMissed) DisconnectCause.MISSED else DisconnectCause.REMOTE)
         } else {
             CallBook.end()
             CallBook.set(null)

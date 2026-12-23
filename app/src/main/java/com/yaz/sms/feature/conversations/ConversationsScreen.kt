@@ -1,6 +1,12 @@
 package com.yaz.sms.feature.conversations
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -87,6 +93,8 @@ import com.yaz.sms.data.settings.Trash
 import com.yaz.sms.data.settings.TrashStore
 import com.yaz.sms.data.sms.Conversation
 import com.yaz.sms.data.sms.Messages
+import com.yaz.sms.feature.main.RESTRICTED_SETTINGS
+import com.yaz.sms.feature.main.RestrictedSettings
 import com.yaz.sms.feature.main.SetupStep
 import com.yaz.sms.feature.main.TabFrame
 import com.yaz.sms.feature.main.rememberSetup
@@ -578,9 +586,40 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         if (wasSearching != searchOpen) listState.requestScrollToItem(0)
         wasSearching = searchOpen
     }
+    // While a selection lives the header's controls fade out and take no tap, keeping their room (point 60).
+    val headerAlpha by animateToMode(picked != null)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val hideKeyboard = remember(keyboard) { OnScrollListener { keyboard?.hide() } }
+    // A message arriving while the list shows its newest conversation, focused, is seen: no notification (point 65).
+    // ConversationListFragment's setScrolledToNewestConversationIfNeeded (not in the Archive, the search or a filter:
+    // the first row), and false on pause.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversationlist/ConversationListFragment.java#setScrolledToNewestConversationIfNeeded
+    val hasWindowFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose {
+            resumed = false
+            com.yaz.sms.core.sms.MessageNotifier.isConversationListScrolledToNewestConversation = false
+        }
+    }
+    val isScrolledToFirstConversation by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
+    androidx.compose.runtime.SideEffect {
+        com.yaz.sms.core.sms.MessageNotifier.isConversationListScrolledToNewestConversation =
+            resumed && filter == Filter.ALL && query.isBlank() && isScrolledToFirstConversation && hasWindowFocus
+    }
     TabFrame(
         title = if (archive) "Archive" else if (inTrash) "Trash" else null,
         onOpenSettings = onOpenSettings,
+        // Faded out, the header is INVISIBLE as androidx's mDecorToolbar: its room kept, nothing placed, so it takes no tap.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/app/WindowDecorActionBar.java#animateToMode
+        // not ported: animateToMode (in app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#animateToMode)
+        topModifier = Modifier.layout { measurable, constraints ->
+            val mDecorToolbar = measurable.measure(constraints)
+            layout(mDecorToolbar.width, mDecorToolbar.height) {
+                if (headerAlpha > 0f) mDecorToolbar.placeWithLayer(0, 0) { alpha = headerAlpha }
+            }
+        },
         scroll = listState,
         // A selection taken or the search open keeps the top in place.
         pinTop = picked != null || searching || query.isNotEmpty(),
@@ -620,8 +659,11 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             // Messaging's select mode offers them (archive, read, block, delete).
             androidx.compose.animation.AnimatedVisibility(
                 visible = picked != null,
-                enter = androidx.compose.animation.slideInVertically(motion.defaultSpatialSpec()) { -it } + androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
-                exit = androidx.compose.animation.slideOutVertically(motion.defaultSpatialSpec()) { -it } + androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
+                // The mContextView's fadeIn after the header's fadeOut, its fadeOut before the header's fadeIn (playSequentially).
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/app/WindowDecorActionBar.java#animateToMode
+                // not ported: animateToMode (in app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#animateToMode)
+                enter = androidx.compose.animation.fadeIn(tween(FADE_IN_DURATION_MS, FADE_OUT_DURATION_MS)),
+                exit = androidx.compose.animation.fadeOut(tween(FADE_OUT_DURATION_MS)),
                 modifier = Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
                     .padding(top = 8.dp)
@@ -629,50 +671,61 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
                 // Only the conversations that still exist (the list moves under a selection).
                 val taken = picked.orEmpty().filterTo(HashSet()) { it in existing }
                 val those = all.filter { it.threadId in taken }
-                FloatingPane(shape = CircleShape) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                        com.yaz.sms.ui.component.FloatingAction(AppIcons.Close, "Leave the selection", { picked = null })
-                        Text("${taken.size}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
-                        // Select all: every conversation the list shows now.
-                        if (taken.size < shown.size) com.yaz.sms.ui.component.FloatingAction(AppIcons.SelectAll, "Select all", {
-                            rememberedHaptics.tick()
-                            picked = shown.mapTo(HashSet()) { it.threadId }
+                // The buttons this pill drew, now a menu for flagActionItems (point 61): Delete stays in the bar.
+                // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#L621-L676
+                val menu = buildList {
+                    // Select all: every conversation the list shows now.
+                    if (taken.size < shown.size) add(MenuItemImpl(AppIcons.SelectAll, "Select all") {
+                        rememberedHaptics.tick()
+                        picked = shown.mapTo(HashSet()) { it.threadId }
+                    })
+                    if (inTrash) {
+                        // Restore or delete for good what was taken (Google Messages' Trash).
+                        add(MenuItemImpl(AppIcons.RestoreFromTrash, "Restore") {
+                            rememberedHaptics.done()
+                            trash.restore(taken)
+                            picked = null
                         })
-                        if (inTrash) {
-                            // Restore or delete for good what was taken (Google Messages' Trash).
-                            com.yaz.sms.ui.component.FloatingAction(AppIcons.RestoreFromTrash, "Restore", {
-                                rememberedHaptics.done()
-                                trash.restore(taken)
+                        add(MenuItemImpl(AppIcons.DeleteForever, "Delete forever", requiresActionButton = true, tint = MaterialTheme.colorScheme.error) { forever = taken })
+                    } else {
+                        // Signal's selection menu: Read when something in it is unread, else Unread (handleMarkAsRead, handleMarkAsUnread).
+                        if (those.any { it.unread > 0 }) add(MenuItemImpl(AppIcons.DoneAll, "Mark read") {
+                            rememberedHaptics.done()
+                            those.forEach { messages.markRead(it.threadId) }
+                            picked = null
+                        }) else add(MenuItemImpl(AppIcons.MarkUnread, "Mark unread") {
+                            rememberedHaptics.done()
+                            handleMarkAsUnread(those)
+                        })
+                        // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversationlist/MultiSelectActionModeCallback.java#updateActionIconsVisiblity
+                        val icons = updateActionIconsVisiblity(those, { Lists.isArchived(it, settings.archived) }) { index.find(T9.clean(it.address)) != null }
+                        if (icons.mArchiveMenuItem) add(MenuItemImpl(AppIcons.Archive, "Archive") {
+                            rememberedHaptics.done()
+                            onActionBarArchive(those, true)
+                        })
+                        if (icons.mUnarchiveMenuItem) add(MenuItemImpl(AppIcons.Unarchive, "Unarchive") {
+                            rememberedHaptics.done()
+                            onActionBarArchive(those, false)
+                        })
+                        icons.mAddContactMenuItem?.let { conversation ->
+                            add(MenuItemImpl(AppIcons.PersonAdd, "Add contact") {
                                 picked = null
+                                NumberActions.addContact(context, conversation.address)
                             })
-                            com.yaz.sms.ui.component.FloatingAction(AppIcons.DeleteForever, "Delete forever", { forever = taken }, tint = MaterialTheme.colorScheme.error)
-                        } else {
-                            // Signal's selection menu: Read when something in it is unread, else Unread (handleMarkAsRead, handleMarkAsUnread).
-                            if (those.any { it.unread > 0 }) com.yaz.sms.ui.component.FloatingAction(AppIcons.DoneAll, "Mark read", {
-                                rememberedHaptics.done()
-                                those.forEach { messages.markRead(it.threadId) }
-                                picked = null
-                            }) else com.yaz.sms.ui.component.FloatingAction(AppIcons.MarkUnread, "Mark unread", {
-                                rememberedHaptics.done()
-                                handleMarkAsUnread(those)
-                            })
-                            com.yaz.sms.ui.component.FloatingAction(if (archive) AppIcons.Unarchive else AppIcons.Archive, if (archive) "Unarchive" else "Archive", {
-                                rememberedHaptics.done()
-                                onActionBarArchive(those, !archive)
-                            })
-                            // In Spam: Not spam for what was taken, beside Block and Move to trash.
-                            if (inSpam) com.yaz.sms.ui.component.FloatingAction(AppIcons.ReportOff, "Not spam", {
-                                rememberedHaptics.done()
-                                those.forEach(::notSpam)
-                                picked = null
-                            })
-                            if (those.isNotEmpty() && those.all { !it.group && it.address.count(Char::isDigit) >= 3 } && NumberActions.canBlock(context) &&
-                                those.any { !NumberActions.isBlocked(context, it.address) })
-                                com.yaz.sms.ui.component.FloatingAction(AppIcons.Block, "Block", { confirmBlockMany = true })
-                            com.yaz.sms.ui.component.FloatingAction(AppIcons.Delete, "Move to trash", { confirmTrashMany = true }, tint = MaterialTheme.colorScheme.error)
                         }
+                        // In Spam: Not spam for what was taken, beside Block and Move to trash.
+                        if (inSpam) add(MenuItemImpl(AppIcons.ReportOff, "Not spam") {
+                            rememberedHaptics.done()
+                            those.forEach(::notSpam)
+                            picked = null
+                        })
+                        if (those.isNotEmpty() && those.all { !it.group && it.address.count(Char::isDigit) >= 3 } && NumberActions.canBlock(context) &&
+                            those.any { !NumberActions.isBlocked(context, it.address) })
+                            add(MenuItemImpl(AppIcons.Block, "Block") { confirmBlockMany = true })
+                        add(MenuItemImpl(AppIcons.Delete, "Move to trash", requiresActionButton = true, tint = MaterialTheme.colorScheme.error) { confirmTrashMany = true })
                     }
                 }
+                SelectionBar(taken.size, menu) { picked = null }
             }
             // What was just done (Trash, archive, block) can be taken back for a few seconds: the Undo pane,
             // its words kept while it slides out. Above the keyboard as above the bar (the union of both insets), as the
@@ -731,9 +784,10 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             // The role not held: the text gets the button that asks for it again, whatever "Not now" said before.
             !messages.canRead() -> EmptyZone(
                 title = "Your messages show here",
-                message = "Once SMS is your messaging app.",
+                // Restricted settings (point 73): the same words and button as the card, the next tap App info.
+                message = if (setup.roleRestricted) "$RESTRICTED_SETTINGS." else "Once SMS is your messaging app.",
                 icon = AppIcons.Message,
-                actionLabel = "Choose SMS",
+                actionLabel = if (setup.roleRestricted) "Open settings" else "Choose SMS",
                 onAction = { setup.run(SetupStep.ROLE) },
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
@@ -792,7 +846,7 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
               val oneColumn = Modifier.widthIn(max = LINE_WIDTH).fillMaxWidth()
               LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().nestedScroll(hideKeyboard),
                 // At the end, once, the compose button's room above the navigation bar (TabFrame's bottom): its 64 dp and
                 // its 16 dp gap on each side, so the last card ends 16 dp above the button at rest.
                 contentPadding = PaddingValues(start = com.yaz.sms.ui.component.PageGutter, end = com.yaz.sms.ui.component.PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + ComposeButtonRoom),
@@ -929,8 +983,10 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
         DeleteFailedDialog(
             count = deleteFailed,
             isDefaultSmsApp = isDefaultSmsApp,
+            restricted = setup.roleRestricted,
             onChooseSms = {
-                deleteFailed = 0
+                // While Android guards the app the dialog stays, to say so on the way back (point 73).
+                if (!RestrictedSettings.isPackageEcmGuarded(context)) deleteFailed = 0
                 setup.run(SetupStep.ROLE)
             },
             onDismiss = { deleteFailed = 0 }
@@ -1020,6 +1076,212 @@ fun ConversationsScreen(onOpenSettings: () -> Unit, onOpenThread: (Long, String)
             reporting = null
             rememberedHaptics.done()
             reportSpam(c, block)
+        }
+    }
+}
+
+/** A menu's item: [requiresActionButton] stays in the bar (SHOW_AS_ACTION_ALWAYS), the others ask for a place. */
+// https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/widget/ActionMenuPresenter.java#flagActionItems
+internal class MenuItemImpl(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val requiresActionButton: Boolean = false,
+    val tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    val onMenuItemClick: () -> Unit
+) {
+    var isActionButton = false
+    val requestsActionButton get() = !requiresActionButton
+}
+
+/**
+ * As many actions as the width holds, the rest overflowed (point 61). [widthLimit] is the room for buttons, each
+ * [mMinCellSize] wide. One cell is kept for the overflow button when something does not fit.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/widget/ActionMenuPresenter.java#flagActionItems
+ * not ported: mStrictWidthLimit, measureChildForCells, firstActionWidth (platform: every button one size)
+ * not ported: seenGroups, inGroup (platform: no menu groups here)
+ * not ported: mExpandedActionViewsExclusive, isActionViewExpanded (platform: no action views here)
+ */
+internal fun flagActionItems(visibleItems: List<MenuItemImpl>, widthLimit: Int, mMinCellSize: Int) {
+    val itemsSize = visibleItems.size
+    var maxActions = widthLimit / mMinCellSize
+    var requiredItems = 0
+    var requestedItems = 0
+    var hasOverflow = false
+    for (i in 0 until itemsSize) {
+        val item = visibleItems[i]
+        if (item.requiresActionButton) {
+            requiredItems++
+        } else if (item.requestsActionButton) {
+            requestedItems++
+        } else {
+            hasOverflow = true
+        }
+    }
+    // Reserve a spot for the overflow item if needed.
+    if (hasOverflow || requiredItems + requestedItems > maxActions) {
+        maxActions--
+    }
+    maxActions -= requiredItems
+    // Flag as many more requested items as will fit.
+    for (i in 0 until itemsSize) {
+        val item = visibleItems[i]
+        if (item.requiresActionButton) {
+            item.isActionButton = true
+        } else if (item.requestsActionButton) {
+            val isAction = maxActions > 0
+            if (isAction) maxActions--
+            item.isActionButton = isAction
+        } else {
+            item.isActionButton = false
+        }
+    }
+}
+
+/** Which of the selection's items show, as MultiSelectActionModeCallback's menu items are set visible. */
+internal class ActionIcons(
+    val mArchiveMenuItem: Boolean,
+    val mUnarchiveMenuItem: Boolean,
+    /** The one conversation Add contact is offered for. */
+    val mAddContactMenuItem: Conversation?
+)
+
+/**
+ * Add contact for one person not yet in the contacts; Archive while one taken is not archived, Unarchive while one is.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversationlist/MultiSelectActionModeCallback.java#updateActionIconsVisiblity
+ * not ported: mBlockMenuItem, mBlockedSet (in app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#ConversationsScreen)
+ */
+internal fun updateActionIconsVisiblity(
+    mSelectedConversations: List<Conversation>,
+    isArchived: (Conversation) -> Boolean,
+    isInContacts: (Conversation) -> Boolean
+): ActionIcons {
+    var mAddContactMenuItem: Conversation? = null
+    if (mSelectedConversations.size == 1) {
+        val conversation = mSelectedConversations[0]
+        val isGroup = conversation.group
+        // The participant is a number to keep: not someone met over the chat, not a sender in letters.
+        val otherParticipant = conversation.address.takeIf { '@' !in it && it.count(Char::isDigit) >= 3 }
+        if (!isGroup && otherParticipant != null && !isInContacts(conversation)) mAddContactMenuItem = conversation
+    }
+    var hasCurrentlyArchived = false
+    var hasCurrentlyUnarchived = false
+    for (conversation in mSelectedConversations) {
+        if (isArchived(conversation)) {
+            hasCurrentlyArchived = true
+        } else {
+            hasCurrentlyUnarchived = true
+        }
+        // If we found at least one of each example we don't need to keep looping.
+        if (hasCurrentlyArchived && hasCurrentlyUnarchived) break
+    }
+    return ActionIcons(hasCurrentlyUnarchived, hasCurrentlyArchived, mAddContactMenuItem)
+}
+
+// androidx's action mode replaces the bar it covers: the bar fades out, then the action mode's view fades in
+// (playSequentially); leaving, the reverse (point 60).
+// https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/app/WindowDecorActionBar.java#animateToMode
+// not ported: showForActionMode, hideForActionMode (platform: the bar's room is kept, nothing shows or hides)
+// not ported: shouldAnimateContextView (platform: Compose animates once laid out)
+private const val FADE_OUT_DURATION_MS = 100
+private const val FADE_IN_DURATION_MS = 200
+
+@Composable
+internal fun animateToMode(toActionMode: Boolean): androidx.compose.runtime.State<Float> {
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/appcompat/appcompat/src/main/java/androidx/appcompat/app/WindowDecorActionBar.java#animateToMode
+    val fadeOut = tween<Float>(FADE_OUT_DURATION_MS)
+    val fadeIn = tween<Float>(FADE_IN_DURATION_MS, FADE_OUT_DURATION_MS)
+    // mDecorToolbar's visibility: toActionMode it fades out, else it fades in once the mContextView has gone.
+    val mDecorToolbar = animateFloatAsState(if (toActionMode) 0f else 1f, if (toActionMode) fadeOut else fadeIn, label = "toActionMode")
+    return mDecorToolbar
+}
+
+/**
+ * The list's scroll listener (onScrolled): a drag or a fling of the list hides the keyboard, so it never lies over the
+ * results (point 62). Compose's nested scroll gives the state with each step: UserInput is TOUCH_SCROLL, SideEffect is
+ * FLING.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversationlist/ConversationListFragment.java#L192-L213
+ * not ported: isScrolledToFirstConversation, setScrolledToNewestConversationIfNeeded (in app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#ConversationsScreen)
+ */
+internal class OnScrollListener(private val hideImeKeyboard: () -> Unit) : NestedScrollConnection {
+    private var mCurrentState = SCROLL_STATE_IDLE
+
+    fun onScrolled(dx: Float, dy: Float) {
+        if (mCurrentState == SCROLL_STATE_TOUCH_SCROLL || mCurrentState == SCROLL_STATE_FLING) {
+            if (dx != 0f || dy != 0f) hideImeKeyboard()
+        }
+    }
+
+    fun onScrollStateChanged(newState: Int) {
+        mCurrentState = newState
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        onScrollStateChanged(
+            when (source) {
+                NestedScrollSource.UserInput -> SCROLL_STATE_TOUCH_SCROLL
+                NestedScrollSource.SideEffect -> SCROLL_STATE_FLING
+                else -> SCROLL_STATE_IDLE
+            }
+        )
+        onScrolled(consumed.x, consumed.y)
+        return Offset.Zero
+    }
+}
+
+private const val SCROLL_STATE_IDLE = 0
+private const val SCROLL_STATE_TOUCH_SCROLL = 1
+private const val SCROLL_STATE_FLING = 2
+
+/**
+ * The selection's pill, as this list already drew it: Close and the count (the mode's own), the items flagActionItems
+ * keeps in the bar, then More with the others, as the conversation's More (point 61).
+ * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#L621-L676
+ * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/thread/CallButtons.kt#L53-L87
+ */
+@Composable
+internal fun SelectionBar(count: Int, visibleItems: List<MenuItemImpl>, onClose: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val countStyle = MaterialTheme.typography.titleMedium
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter), contentAlignment = Alignment.Center) {
+        // The room for items: the pill's own sides (6 dp each), Close and the count with its sides taken off.
+        val widthLimit = with(density) {
+            (maxWidth - 12.dp - TopActionSize - 12.dp).roundToPx() - measurer.measure("$count", countStyle).size.width
+        }
+        flagActionItems(visibleItems, widthLimit, with(density) { TopActionSize.roundToPx() })
+        val (actions, overflowItems) = visibleItems.partition { it.isActionButton }
+        FloatingPane(shape = CircleShape) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                com.yaz.sms.ui.component.FloatingAction(AppIcons.Close, "Leave the selection", onClose)
+                Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 6.dp))
+                actions.forEach { action ->
+                    com.yaz.sms.ui.component.FloatingAction(action.icon, action.title, action.onMenuItemClick, tint = action.tint)
+                }
+                if (overflowItems.isNotEmpty()) Box {
+                    com.yaz.sms.ui.component.FloatingAction(if (open) AppIcons.Close else AppIcons.GridView, if (open) "Close" else "More", { open = !open })
+                    GlassMenu(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuGroup(index = 0, count = 1) {
+                            overflowItems.forEach { action ->
+                                com.yaz.sms.ui.component.DropdownMenuItem(
+                                    text = action.title,
+                                    onClick = {
+                                        open = false
+                                        action.onMenuItemClick()
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            action.icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1225,7 +1487,7 @@ internal fun FilterCapsule(
                     .clickable(role = Role.Button, onClickLabel = "Search", onClick = onSearch)
                     .padding(horizontal = 12.dp)
             ) {
-                Icon(AppIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(AppIcons.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 SearchHint(SEARCH_HINTS)
             }
@@ -2024,16 +2286,16 @@ internal fun BlockDialog(count: Int, onBlock: () -> Unit, onDismiss: () -> Unit)
 
 // A deletion Android refused: Choose SMS when SMS is not the default app, else Done alone.
 @Composable
-internal fun DeleteFailedDialog(count: Int, isDefaultSmsApp: Boolean, onChooseSms: () -> Unit, onDismiss: () -> Unit) {
+internal fun DeleteFailedDialog(count: Int, isDefaultSmsApp: Boolean, onChooseSms: () -> Unit, onDismiss: () -> Unit, restricted: Boolean = false) {
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (count == 1) "Could not delete 1 conversation" else "Could not delete $count conversations") },
         text = if (isDefaultSmsApp) null else {
-            { Text("SMS is not your messaging app") }
+            { Text(if (restricted) RESTRICTED_SETTINGS else "SMS is not your messaging app") }
         },
         confirmButton = {
             if (isDefaultSmsApp) QuietButton(onClick = onDismiss) { Text("Done") }
-            else BoldButton(filled = true, onClick = onChooseSms) { Text("Choose SMS") }
+            else BoldButton(filled = true, onClick = onChooseSms) { Text(if (restricted) "Open settings" else "Choose SMS") }
         },
         dismissButton = if (isDefaultSmsApp) null else ({ QuietButton(onClick = onDismiss) { Text("Cancel") } })
     )

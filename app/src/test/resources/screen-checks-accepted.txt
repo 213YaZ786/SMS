@@ -1,0 +1,16 @@
+# rule | picture prefix | element prefix | reason (the format of ui/ScreenChecks.kt)
+word | bubble_edge | Supercalifragilisticexpialidocious | the test's own word, longer than a bubble's line: it can only break inside
+cut | bubble_edge | 10:42 | the draft's last bubble runs past the bottom of the phone, which scrolls
+cut | names_whole_edge_font200 | AMAZON | a card's name is one line at most (point 54), the whole name on the conversation
+cut | person_group_chat_edge_font200 | Marie-Christine | the group's header name is two lines at most, the whole names in the members below
+cut | composer_words_chat_edge | On arrive dans dix minutes | the composer field scrolls its words past its height
+cut | composer_styles_chat_edge | On arrive dans dix minutes | the composer field scrolls its words past its height
+label | thread | no text, no role | a link inside a message's words (LinkAnnotation): read from the message's own text
+label | composer_ | no text, no role | a link inside a message's words (LinkAnnotation): read from the message's own text
+contrast | picture_viewer | Close | a glass button over a photo: what lies under is the photo, not a known ground (kit FloatingRoundButton)
+contrast | picture_viewer | Save | a glass button over a photo: what lies under is the photo, not a known ground (kit FloatingRoundButton)
+contrast | picture_viewer | Share | a glass button over a photo: what lies under is the photo, not a known ground (kit FloatingRoundButton)
+contrast | composer_send_swap_mid | Hold to record a voice message Send | a frame taken halfway through the mic turning into Send
+contrast | person_stranger_tablet | Links | the kit's action over its own HeroGlow, 4.35 for 4.5: reported to Modules
+contrast | effect_picker | Send later | a kit button over the effect picker's dimmed thread, 4.01 for 4.5: reported to Modules
+contrast | effect_picker_sms_draft_tablet | By SMS only you see it | the draft's note over the dimmed thread, 4.42 for 4.5

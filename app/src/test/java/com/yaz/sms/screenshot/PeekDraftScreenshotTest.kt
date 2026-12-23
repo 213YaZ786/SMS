@@ -37,6 +37,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.chat.RichChat
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.core.sms.PendingSends
 import com.yaz.sms.core.sms.SwipeAction
 import com.yaz.sms.data.settings.SettingsStore
@@ -143,10 +144,9 @@ class PeekDraftScreenshotTest {
             }
             repeat(30) { compose.mainClock.advanceTimeByFrame() }
             compose.waitForIdle()
-            captureScreenRoboImage(
-                "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+            captureScreenRoboImage(path, roborazziOptions = options)
+            checkScreen(path)
         }
     }
 
@@ -180,7 +180,7 @@ class PeekDraftScreenshotTest {
     @Composable
     private fun Peeking() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = LINE_WIDTH).fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 8.dp)) {
+            Column(Modifier.widthIn(max = LINE_WIDTH).fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = com.yaz.sms.ui.component.PageGutter,vertical = 8.dp)) {
                 people.forEach { (c, name) -> Card(c, name, Modifier.padding(vertical = 4.dp)) }
             }
         }

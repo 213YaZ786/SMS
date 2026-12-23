@@ -5,6 +5,10 @@ import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -30,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,16 +97,19 @@ internal class Setup(
     val roleHeld: Boolean = false,
     /** Notifications are allowed in Android, read from the system at each return (the guide's second tile). */
     val notificationsAllowed: Boolean = false,
+    /** Back from asking for the role without it while Android guards the app (restricted settings): the next tap opens App info. */
+    val roleRestricted: Boolean = false,
 ) {
     /** The label of [step]'s button: Android's page once it no longer asks. */
     fun action(step: SetupStep): String = when {
-        step == SetupStep.ROLE && roleBlocked -> "Open settings"
+        step == SetupStep.ROLE && (roleBlocked || roleRestricted) -> "Open settings"
         step == SetupStep.NOTIFICATIONS && notificationsRefused -> "Open settings"
         else -> step.action
     }
 
     /** Once Android no longer asks, one sentence saying where the button now leads; null while it asks. */
     fun warning(step: SetupStep): String? = when {
+        step == SetupStep.ROLE && roleRestricted -> "$RESTRICTED_SETTINGS."
         step == SetupStep.ROLE && roleBlocked -> "Choose SMS in Android's default apps."
         step == SetupStep.NOTIFICATIONS && notificationsRefused -> "Allow them in Android's settings for SMS."
         else -> null
@@ -151,22 +159,31 @@ internal fun rememberSetup(): Setup {
             refused = false
         }
     }
-    // Read here so that every card on screen follows a refusal made on another at once.
-    val refusals = refusalCount.intValue
-    val step = remember(checks) { nextStep(context, skipRefused = false) }
-    val cardStep = remember(checks, refusals) { nextStep(context, skipRefused = true) }
     // Each tile of the guide reads the system again at every resume, as FlorisBoard's SetupScreen reads
     // isFlorisBoardEnabled and hasNotificationPermission.
     val roleHeld = remember(checks) {
         context.getSystemService(RoleManager::class.java).let { !it.isRoleAvailable(RoleManager.ROLE_SMS) || it.isRoleHeld(RoleManager.ROLE_SMS) }
     }
+    // Restricted settings (point 73): the role asked, on arriving or by hand, back without it while Android guards the app,
+    // the step says where to allow it and the next tap opens App info. As Launcher's usage access tap:
+    // https://raw.githubusercontent.com/213YaZ786/Launcher/main/app/src/main/java/com/yaz/launcher/feature/setup/GuideScreen.kt#rememberRestrictedTap
+    var onArrival by remember { mutableStateOf(false) }
+    val roleTap = rememberRestrictedTap(!roleHeld, { !isDefaultSmsApp(context) }) {
+        val byHand = !onArrival
+        onArrival = false
+        if (byHand && roleBlocked) openDefaultApps(context) else askRole(byHand)
+    }
+    // Read here so that every card on screen follows a refusal made on another at once.
+    val refusals = refusalCount.intValue
+    val step = remember(checks) { nextStep(context, skipRefused = false) }
+    val cardStep = remember(checks, refusals) { nextStep(context, skipRefused = true) }
     val notificationsAllowed = remember(checks) { context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
     return Setup(step, cardStep = cardStep, roleHeld = roleHeld, notificationsAllowed = notificationsAllowed, refuse = { refusedStep ->
         refuse(context, refusedStep)
         checks++
     }, run = { wanted ->
         when (wanted) {
-            SetupStep.ROLE -> if (roleBlocked) openDefaultApps(context) else askRole(true)
+            SetupStep.ROLE -> roleTap.onTap()
             SetupStep.NOTIFICATIONS ->
                 // Refused once: Android will not be asked again here, its own page is where the user decides.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !refused) {
@@ -175,7 +192,10 @@ internal fun rememberSetup(): Setup {
                     openNotificationSettings(context)
                 }
         }
-    }, askRole = { askRole(false) }, roleBlocked = roleBlocked, notificationsRefused = refused)
+    }, askRole = {
+        onArrival = true
+        roleTap.onTap()
+    }, roleBlocked = roleBlocked, notificationsRefused = refused, roleRestricted = roleTap.notice)
 }
 
 /** Steps refused so far: read by every card on screen, so that all follow a refusal at once. */
@@ -277,6 +297,102 @@ private fun nextStep(context: Context, skipRefused: Boolean): SetupStep? {
 private const val SETUP = "setup"
 private const val NOTIFICATIONS_REFUSED = "notifications_refused"
 private const val REFUSED = "refused_"
+
+/**
+ * Android's lock on the accesses SMS asks (restricted settings, from Android 15), the SMS role among them: for our own
+ * package only. Launcher's RestrictedSettings
+ * https://raw.githubusercontent.com/213YaZ786/Launcher/main/app/src/main/java/com/yaz/launcher/feature/setup/GuideScreen.kt#RestrictedSettings
+ * itself ported from isPackageEcmGuarded, isPackagePreinstalled and getApplicationInfoAsUser of
+ * https://raw.githubusercontent.com/LineageOS/android_packages_modules_Permission/lineage-23.0/service/java/com/android/ecm/EnhancedConfirmationService.java#isPackageEcmGuarded
+ * not ported: isAllowlistedPackage and isAllowlistedInstaller (platform: the system's own signer lists, unreadable by an app)
+ * not ported: getAppEcmState and its explicit states (platform: a system service's private store)
+ * not ported: trustPackagesInstalledViaNonAllowlistedInstallers (platform: the system's own feature flag)
+ * not ported: isSettingEcmGuardedForPackage and PER_PACKAGE_PROTECTED_SETTINGS (point 73)
+ */
+internal object RestrictedSettings {
+    fun isPackageEcmGuarded(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val installSource = try {
+            context.packageManager.getInstallSourceInfo(context.packageName)
+        } catch (e: PackageManager.NameNotFoundException) {
+            return false
+        }
+        // These install sources are always considered dangerous.
+        val packageSource = installSource.packageSource
+        if (packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE) return true
+        val installingApplicationInfo = getApplicationInfoAsUser(context, installSource.installingPackageName)
+        return !isPackagePreinstalled(installingApplicationInfo)
+    }
+
+    private fun isPackagePreinstalled(applicationInfo: ApplicationInfo?): Boolean {
+        if (applicationInfo == null) return false
+        return (applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+    }
+
+    private fun getApplicationInfoAsUser(context: Context, packageName: String?): ApplicationInfo? {
+        if (packageName == null) return null
+        return try {
+            context.packageManager.getApplicationInfo(packageName, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    /** App info of this app, where "Allow restricted settings" is in its menu. */
+    fun appInfoIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+}
+
+/**
+ * What [rememberRestrictedTap] gives a step: [notice] says the words, [onTap] is the step's tap.
+ * https://raw.githubusercontent.com/213YaZ786/Launcher/main/app/src/main/java/com/yaz/launcher/feature/setup/GuideScreen.kt#RestrictedTap
+ */
+internal class RestrictedTap(val notice: Boolean, val onTap: () -> Unit)
+
+/**
+ * The two-step tap: the tap asks for the access ([open]); back from it with the access still missing ([stillMissing], read
+ * again) while the app is guarded, [notice] is true, and the next tap opens App info; the one after it asks again.
+ * [missing] is the state now: with the access there, the tap is [open] alone.
+ * https://raw.githubusercontent.com/213YaZ786/Launcher/main/app/src/main/java/com/yaz/launcher/feature/setup/GuideScreen.kt#rememberRestrictedTap
+ */
+@Composable
+internal fun rememberRestrictedTap(missing: Boolean, stillMissing: () -> Boolean, open: () -> Unit): RestrictedTap {
+    val context = LocalContext.current
+    var visited by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf(false) }
+    val check = rememberUpdatedState(stillMissing)
+    LifecycleResumeEffect(Unit) {
+        if (visited) {
+            visited = false
+            notice = check.value() && RestrictedSettings.isPackageEcmGuarded(context)
+        }
+        onPauseOrDispose { }
+    }
+    val tap = rememberUpdatedState(open)
+    return RestrictedTap(notice && missing) {
+        if (notice) {
+            notice = false
+            runCatching { context.startActivity(RestrictedSettings.appInfoIntent(context)) }
+        } else {
+            visited = missing
+            tap.value()
+        }
+    }
+}
+
+/**
+ * Is SMS the default SMS app? The role available and held, read from the system now.
+ * AOSP Messaging's PhoneUtils.isDefaultSmsApp
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/util/PhoneUtils.java#isDefaultSmsApp
+ */
+private fun isDefaultSmsApp(context: Context): Boolean {
+    val roleManager = context.getSystemService(RoleManager::class.java)
+    return roleManager.isRoleAvailable(RoleManager.ROLE_SMS)
+        && roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+}
+
+/** What the card, the guide, the empty list and the failed deletion say while restricted settings lock the role. */
+internal const val RESTRICTED_SETTINGS = "Allow restricted settings in App info"
 
 /**
  * Android's default apps page, where the messaging app is chosen when the role is no longer asked: Settings'

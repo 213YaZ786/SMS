@@ -13,8 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
+import kotlin.math.max
+import kotlin.math.min
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -62,7 +66,7 @@ fun ZoneSurface(
     val text = when {
         glass == null -> contentColorFor(backgroundColor)
         accent -> readableOn(
-            androidx.compose.ui.graphics.Color(androidx.core.graphics.ColorUtils.compositeColors(glass.accentTint.toArgb(), glass.ground.toArgb())),
+            washedGround(glass.ground, glass.accentTint),
             MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onPrimaryContainer
         )
         else -> MaterialTheme.colorScheme.onSurface
@@ -81,9 +85,86 @@ fun ZoneSurface(
  * An accent zone's wash depends on the wallpaper's palette (Material You): a fixed colour per theme
  * left "Name and photo · On" unreadable on some phones by night (the user, 2026-10-28).
  */
+// https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/ZoneSurface.kt#readableOn
+// Its two ratios now from calculateContrast below (the same WCAG ratio, on Compose's Color, so a plain JVM test calls it).
 internal fun readableOn(ground: Color, light: Color, dark: Color): Color {
-    val g = ground.toArgb()
-    val a = androidx.core.graphics.ColorUtils.calculateContrast(light.copy(alpha = 1f).toArgb(), g)
-    val b = androidx.core.graphics.ColorUtils.calculateContrast(dark.copy(alpha = 1f).toArgb(), g)
+    val a = calculateContrast(light.copy(alpha = 1f), ground)
+    val b = calculateContrast(dark.copy(alpha = 1f), ground)
     return if (a >= b) light else dark
+}
+
+/**
+ * Returns the contrast ratio between [foreground] and [background]. [background] must be opaque; a translucent
+ * [foreground] is composited over it first (WCAG 2.0's contrast ratio).
+ * androidx's ColorUtils.calculateContrast on Compose's Color: compositeOver for compositeColors, Color.luminance (the
+ * sRGB relative luminance) for calculateLuminance.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#calculateContrast
+ */
+internal fun calculateContrast(foreground: Color, background: Color): Double {
+    require(background.alpha >= 1f) { "background can not be translucent: #" + Integer.toHexString(background.toArgb()) }
+    // If the foreground is translucent, composite the foreground over the background
+    val composited = if (foreground.alpha < 1f) foreground.compositeOver(background) else foreground
+
+    val luminance1 = composited.luminance() + 0.05
+    val luminance2 = background.luminance() + 0.05
+
+    // Now return the lighter luminance divided by the darker luminance
+    return max(luminance1, luminance2) / min(luminance1, luminance2)
+}
+
+/** WCAG 2.2's least ratio for a label (1.4.3 Contrast, minimum), and for a sign, an icon or a tick (1.4.11 Non-text contrast). */
+internal const val LABEL_CONTRAST = 4.5
+internal const val SIGN_CONTRAST = 3.0
+
+/**
+ * What lies under a content colour drawn on glass: the page's [background] with each translucent wash the site draws
+ * in its shape, in their order, composited over it (ColorUtils.compositeColors, as ZoneSurface's accent text read it,
+ * by Compose's compositeOver).
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#calculateContrast
+ */
+internal fun washedGround(background: Color, foreground: Color, over: Color? = null): Color {
+    val composited = foreground.compositeOver(background.copy(alpha = 1f))
+    return over?.compositeOver(composited) ?: composited
+}
+
+/**
+ * A content colour on a translucent wash (requests.md point 169): a container's `on` role holds its ratio only on that
+ * container drawn opaque (Material's SPEC_2026 builds primaryContainer from the wallpaper's own tone, light by night
+ * for a light wallpaper, its on colour near black). So [foreground], the site's own colour, is kept while it reaches
+ * [keep] against [background] (washedGround), else the better of [foreground] and [other] by readableOn; when that
+ * one stays under [ratio], [third] (the scheme's surface, the darkest of its roles by night and the lightest by day) is weighed
+ * against that better one the same way. [keep] is the ground's kind: LABEL_CONTRAST on a pane washed with the page's
+ * accent or tonal tint, a sign as a label; SIGN_CONTRAST for a sign on a call accent role (CustomColors' onAccent on
+ * its accent, the same by day and by night), whose validated colour stays while it reaches the sign's bar.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#calculateContrast
+ */
+internal fun readableOver(
+    background: Color,
+    foreground: Color,
+    other: Color,
+    ratio: Double,
+    third: Color? = null,
+    keep: Double = LABEL_CONTRAST,
+): Color {
+    if (calculateContrast(foreground, background) >= keep) return foreground
+    val composited = readableOn(background, foreground, other)
+    if (third == null || calculateContrast(composited.copy(alpha = 1f), background) >= ratio) return composited
+    return readableOn(background, composited, third)
+}
+
+/**
+ * A translucent accent wash on the ground's side (requests.md point 169): of [foreground] (a container) and [other]
+ * (its on colour), the darker by night, the lighter by day, by calculateContrast's luminance. On a palette whose
+ * containers keep the page's side (Material's baseline) that is the container; under SPEC_2026 a light wallpaper's
+ * night container is light and its on colour dark, so the wash stays dark under the night's light text.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#calculateContrast
+ */
+internal fun groundSide(foreground: Color, other: Color, dark: Boolean): Color {
+    val luminance1 = foreground.luminance()
+    val luminance2 = other.luminance()
+    return if (dark) {
+        if (luminance1 <= luminance2) foreground else other
+    } else {
+        if (luminance1 >= luminance2) foreground else other
+    }
 }

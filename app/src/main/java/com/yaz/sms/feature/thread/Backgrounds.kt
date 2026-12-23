@@ -44,10 +44,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.core.scene.PhotoLight
 import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.ui.component.softBottomEdge
+import com.yaz.sms.ui.component.softTopEdge
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.glass.GlassLook
 import com.yaz.sms.ui.glass.Halo
@@ -246,7 +250,17 @@ internal fun BackgroundSheet(current: String?, base: GlassLook, theirPhoto: Stri
     val hour = remember { hourNow() }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         com.yaz.sms.ui.component.DialogPane {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Both cut edges fade while more waits beyond them (point 78), never a hard clip, as ChoiceDialog's.
+            // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+            val scrollState = androidx.compose.foundation.rememberScrollState()
+            Column(
+                Modifier
+                    .softTopEdge({ 0.dp }, { if (scrollState.canScrollBackward) 1f else 0f })
+                    .softBottomEdge({ 0.dp }, { if (scrollState.canScrollForward) 1f else 0f })
+                    .verticalScroll(scrollState)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text("Background", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
                 // The tiles listed first, so their names can be measured and the rows balanced (BalancedFlow, MessageMenu.kt).
                 val tiles = buildList<SceneChoice> {
@@ -327,6 +341,9 @@ private fun SceneTile(look: GlassLook?, label: String, chosen: Boolean, order: I
                 // an outlined card's 1 dp outlineVariant, so a pale ground stays seen on a pale page.
                 .then(if (chosen) Modifier.border(2.5.dp, accent, shape) else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
                 .clickable(onClick = onClick)
+                // The swatch is drawn: its name, under it, is what a screen reader says.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/semantics/SemanticsProperties.kt#contentDescription
+                .semantics { contentDescription = label }
                 .drawBehind {
                     if (look != null) {
                         drawGround(look, look.ground)

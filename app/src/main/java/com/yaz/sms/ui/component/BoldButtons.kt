@@ -108,7 +108,15 @@ fun BoldButton(
         // A filled one by night: Material's container pair, primaryContainer under onPrimaryContainer, as by day (the night's
         // primary wash at 0.45 left every role of the scheme under 4.5:1 for its label: onSurface 3.97:1 on a zone; the pair
         // gives 9.7:1 on Material's baseline dark scheme). The wash keeps the accent tint's own alpha.
-        val wash = if (glass.dark) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else glass.accentTint.copy(alpha = 0.45f)
+        // The night's wash on the ground's side whatever the wallpaper (groundSide), each label by its ratio against the
+        // washes really under it (readableOver, point 169); Material's baseline keeps its pair.
+        val scheme = MaterialTheme.colorScheme
+        val wash = if (glass.dark) groundSide(scheme.primaryContainer, scheme.onPrimaryContainer, true).copy(alpha = 0.45f) else glass.accentTint.copy(alpha = 0.45f)
+        val label = when {
+            filled -> readableOver(washedGround(glass.ground, pane.zoneTint, wash), scheme.onPrimaryContainer, scheme.onSurface, LABEL_CONTRAST)
+            tonal -> readableOver(washedGround(glass.ground, containerColor), scheme.onSecondaryContainer, scheme.onSurface, LABEL_CONTRAST)
+            else -> readableOver(washedGround(glass.ground, pane.zoneTint), scheme.primary, scheme.onSurface, LABEL_CONTRAST)
+        }
         GlassTarget(modifier) {
             OutlinedButton(
                 onClick = click,
@@ -119,7 +127,7 @@ fun BoldButton(
                 shape = shape,
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = Color.Transparent,
-                    contentColor = if (filled) MaterialTheme.colorScheme.onPrimaryContainer else if (tonal) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
+                    contentColor = label
                 ),
                 // An unfilled button is Material's outlined kind: its own 1 dp outline, so it reads as a button on a zone
                 // (1.02:1 against the zone without it); a filled one has none, as FilledTonalButton.
@@ -227,7 +235,14 @@ fun BoldIconButton(
                 onClick = click,
                 modifier = Modifier.glassZone(CircleShape, pane, lens = 1f),
                 enabled = enabled,
-                colors = IconButtonDefaults.iconButtonColors(contentColor = if (glass.quiet) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary),
+                // The sign by its ratio against the tint really under it (readableOver, point 169).
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = if (glass.quiet) {
+                        readableOver(washedGround(glass.ground, containerColor), MaterialTheme.colorScheme.onSecondaryContainer, MaterialTheme.colorScheme.onSurface, SIGN_CONTRAST)
+                    } else {
+                        readableOver(washedGround(glass.ground, glass.zoneTint), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, SIGN_CONTRAST)
+                    }
+                ),
                 content = content
             )
         }

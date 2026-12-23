@@ -185,7 +185,9 @@ class ManifestTest {
             "com.yaz.sms.core.sms.MmsReceiver" to Intent(Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION).setType("application/vnd.wap.mms-message"),
             "com.yaz.sms.core.chat.InviteReceiver" to Intent(Telephony.Sms.Intents.DATA_SMS_RECEIVED_ACTION, Uri.parse("sms://localhost:18471")),
             "com.yaz.sms.core.sms.QuickReplyService" to Intent(TelephonyManager.ACTION_RESPOND_VIA_MESSAGE, number),
-            "com.yaz.sms.core.call.ChatConnectionService" to Intent(ConnectionService.SERVICE_INTERFACE)
+            "com.yaz.sms.core.call.ChatConnectionService" to Intent(ConnectionService.SERVICE_INTERFACE),
+            // Dialer's encrypted call (requests.md point 72).
+            "com.yaz.sms.core.call.EncryptedCallActivity" to Intent("com.yaz.sms.action.ENCRYPTED_CALL", number).putExtra("video", true)
         )
     }
 

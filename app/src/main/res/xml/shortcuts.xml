@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's static shortcut "New message" (requests.md point 77), as AOSP Dialer's static shortcuts:
+     https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/shortcuts/res/xml/shortcuts.xml
+     SENDTO "smsto:" with no number is how another app asks to write to nobody yet: New message opens.
+     The debug build's copy (src/debug/res/xml) names the .debug package. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_message"
+        android:shortcutId="new_message"
+        android:shortcutLongLabel="@string/shortcut_new_message"
+        android:shortcutShortLabel="@string/shortcut_new_message">
+        <intent
+            android:action="android.intent.action.SENDTO"
+            android:data="smsto:"
+            android:targetClass="com.yaz.sms.MainActivity"
+            android:targetPackage="com.yaz.sms" />
+    </shortcut>
+</shortcuts>

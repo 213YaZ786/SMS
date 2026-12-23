@@ -76,7 +76,22 @@ fun PersonHeader(
         // Read here: inside the Row, the Row's scope hides this box's maxWidth.
         val headerWidth = maxWidth
         val sideBadges = badges != null && headerWidth >= 520.dp && LocalDensity.current.fontScale <= 1.3f
+        // Left-handed ([LocalLeftHanded]), the wide layout's badges column is laid at the start of the row, on the
+        // thumb's side, before the face and the name block, as FlorisBoard's ImeUi lays its panel before or after the
+        // keyboard by OneHandedMode.
+        // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+        // not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule: an element laid before or
+        // after the others of its row by OneHandedMode START or END)
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (badges != null && sideBadges && oneHandedMode == OneHandedMode.START) {
+                Column(
+                    Modifier.widthIn(max = headerWidth * 0.34f),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) { badges() }
+                Spacer(Modifier.width(12.dp))
+            }
             Box(
                 Modifier
                     .size(FACE)
@@ -112,7 +127,7 @@ fun PersonHeader(
                     ) { badges() }
                 }
             }
-            if (badges != null && sideBadges) {
+            if (badges != null && sideBadges && oneHandedMode == OneHandedMode.END) {
                 Spacer(Modifier.width(12.dp))
                 Column(
                     Modifier.widthIn(max = headerWidth * 0.34f),

@@ -34,7 +34,8 @@ import kotlin.math.roundToInt
  * centre sits on that line's centre (the line's extent from Compose's TextLayoutResult.getLineTop and
  * getLineBottom, https://developer.android.com/reference/kotlin/androidx/compose/ui/text/TextLayoutResult),
  * so the text, the time and the delivery mark read on one level. The layout grows if the overlay then
- * falls below the content. On a row of its own, or when the content gives no line, the placement is Element X's.
+ * falls below the content. On a row of its own, or when the content gives no line, the placement is Element X's,
+ * an overlay on a row of its own keeping 8 dp under it.
  */
 @Composable
 internal fun ContentAvoidingLayout(
@@ -67,6 +68,9 @@ internal fun ContentAvoidingLayout(
 
         val data = scope.data.value
         var own = false
+        // Under an overlay on a row of its own, WithFooter's margin under a footer below its content:
+        // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/Footer.kt#WithFooter
+        val bottom = 8.dp.roundToPx()
 
         // Free space: the content's width less the part of it the overlay cannot cover.
         val freeSpace = max(contentPlaceable.width - data.nonOverlappingContentWidth, 0)
@@ -75,7 +79,7 @@ internal fun ContentAvoidingLayout(
             // Content and overlay together are wider than the room: the overlay takes a row of its own.
             !data.canOverlay() || !shrinkContent && data.nonOverlappingContentWidth + overlayPlaceable.width > constraints.maxWidth -> {
                 own = true
-                layoutHeight += overlayPlaceable.height + overlayOffset.y.roundToPx()
+                layoutHeight += overlayPlaceable.height + overlayOffset.y.roundToPx() + bottom
             }
             // The content is narrower than the room: the overlay may go to its right.
             contentPlaceable.width < constraints.maxWidth -> {
@@ -96,7 +100,7 @@ internal fun ContentAvoidingLayout(
         val overlayY = if (lineCentre != null) {
             max(lineCentre - overlayPlaceable.height / 2, 0).also { layoutHeight = max(layoutHeight, it + overlayPlaceable.height) }
         } else {
-            layoutHeight - overlayPlaceable.height + overlayOffset.y.roundToPx()
+            layoutHeight - overlayPlaceable.height + overlayOffset.y.roundToPx() - if (own) bottom else 0
         }
 
         layout(layoutWidth, layoutHeight) {

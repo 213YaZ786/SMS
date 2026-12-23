@@ -75,8 +75,15 @@ fun <T> ChoiceDialog(
                     Text(text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(16.dp))
                 }
+                // Both cut edges fade while more waits beyond them (point 170), never a hard clip.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                val scrollState = rememberScrollState()
                 Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    Modifier
+                        .heightIn(max = 420.dp)
+                        .softTopEdge({ 0.dp }, { if (scrollState.canScrollBackward) 1f else 0f })
+                        .softBottomEdge({ 0.dp }, { if (scrollState.canScrollForward) 1f else 0f })
+                        .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     options.forEach { (value, label) ->

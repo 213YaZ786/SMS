@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">SMS</string>
+    <!-- The launcher shortcut (res/xml/shortcuts.xml, requests.md point 77). -->
+    <string name="shortcut_new_message">New message</string>
 </resources>

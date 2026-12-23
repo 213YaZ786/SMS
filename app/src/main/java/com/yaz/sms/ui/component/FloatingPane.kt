@@ -1,6 +1,9 @@
 package com.yaz.sms.ui.component
 
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
@@ -109,7 +112,13 @@ fun FloatingPane(
         ZoneSurface(shape = shape, modifier = modifier, accent = accent, onClick = onClick, shadowElevation = shadowElevation, content = content)
         return
     }
-    val color = if (accent && !look.dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    // On the accent wash, the text by its ratio against the wash over the ground (readableOver, point 169).
+    val scheme = MaterialTheme.colorScheme
+    val color = when {
+        !accent -> scheme.onSurface
+        look.dark -> readableOver(washedGround(look.ground, look.accentTint), scheme.onSurface, scheme.onPrimaryContainer, LABEL_CONTRAST)
+        else -> readableOver(washedGround(look.ground, look.accentTint), scheme.onPrimaryContainer, scheme.onSurface, LABEL_CONTRAST)
+    }
     CompositionLocalProvider(LocalContentColor provides color) {
         Box(
             modifier
@@ -132,6 +141,11 @@ fun FloatingPane(
  * centered"; iOS 26's inline title, centred without a background). What
  * scrolls under it fades out first, see [FloatingFrame]. A [center] slot
  * (clickable pills) is centred the same way.
+ * Left-handed ([LocalLeftHanded]), [trailing] is laid at the start and [leading] at the end, so the screen's main
+ * action comes to the thumb's side, as FlorisBoard's ImeUi lays its panel before or after the keyboard by OneHandedMode.
+ * https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+ * not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule: an element laid before or after
+ * the others of its row by OneHandedMode START or END)
  */
 @Composable
 fun FloatingTop(
@@ -141,6 +155,9 @@ fun FloatingTop(
     trailing: @Composable (() -> Unit)? = null,
     center: @Composable (() -> Unit)? = null
 ) {
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val startAction = if (oneHandedMode == OneHandedMode.START) trailing else leading
+    val endAction = if (oneHandedMode == OneHandedMode.START) leading else trailing
     // Under a large title (FloatingFrame's [largeTitle]) the small one fades in as the large one
     // leaves: Material 3's LargeTopAppBar cross-fades its two titles on collapsedFraction,
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#LargeTopAppBar
@@ -151,7 +168,7 @@ fun FloatingTop(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the name or the centre slot stays centred.
-        Box(Modifier.size(TopActionSize), contentAlignment = Alignment.Center) { leading?.invoke() }
+        Box(Modifier.size(TopActionSize), contentAlignment = Alignment.Center) { startAction?.invoke() }
         // A gap on each side; a long name wraps on as many lines as it needs (the row grows, it has a
         // minimum height only, and FloatingFrame gives the content the header's real height), and a word
         // too wide for the room shrinks as the last resort, never under ReadableMinSize, then breaks:
@@ -172,7 +189,7 @@ fun FloatingTop(
                 )
             }
         }
-        Box(Modifier.size(TopActionSize), contentAlignment = Alignment.Center) { trailing?.invoke() }
+        Box(Modifier.size(TopActionSize), contentAlignment = Alignment.Center) { endAction?.invoke() }
     }
 }
 
@@ -309,6 +326,8 @@ fun FloatingFrame(
         Modifier.scrollable(
             state = scroll,
             orientation = Orientation.Vertical,
+            overscrollEffect = null,
+            bringIntoViewSpec = PinnedHeaderSpec,
             reverseDirection = ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Vertical, reverseLayout),
             flingBehavior = fling
         )
@@ -561,8 +580,8 @@ private class HeaderPadding(private val top: () -> Dp, private val bottom: Dp) :
 
 /**
  * What has scrolled under the first [height] of this element stays faded down to [height] and is
- * whole again 16 dp below it: a gradient drawn with BlendMode.DstIn
- * over an offscreen layer. Android's own recipe, FadedEdgeBox:
+ * whole again [SoftEdgeLength] below it on an eased ramp (Haze's easedVerticalGradient): a gradient erased with BlendMode.DstOut
+ * at the strength over an offscreen layer (FadedEdgeBox's layer, Haze's brush). Android's own recipe, FadedEdgeBox:
  * https://github.com/android/snippets/blob/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
  * (region android_compose_graphics_faded_edge_example), with the gradient
  * placed at [height] instead of spanning the whole element ([height] is read when drawing,
@@ -583,19 +602,93 @@ internal fun Modifier.softTopEdge(height: () -> Dp, strength: () -> Float): Modi
             val s = strength()
             if (s <= 0f) return@drawWithContent
             // Faded down to the header's bottom, so every round button is covered whole (the row
-            // has 8 dp of padding below them), whole again 16 dp below it (the user, 2026-10-31:
-            // it stopped halfway down the buttons).
+            // has 8 dp of padding below them), whole again SoftEdgeLength below it (the user, 2026-10-31:
+            // it stopped halfway down the buttons). Haze's brush runs alpha 1 at the header's bottom to 0
+            // SoftEdgeLength below; erased with DstOut at [s] the mask is 1 - s at the bottom, 1 at the end.
             val end = height().toPx()
             drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 1f - s),
-                    1f to Color.Black,
+                brush = Brush.easedVerticalGradient(
+                    easing = EaseInOut,
                     startY = end,
-                    endY = end + 16.dp.toPx()
+                    endY = end + SoftEdgeLength.toPx()
                 ),
-                blendMode = BlendMode.DstIn
+                alpha = s,
+                blendMode = BlendMode.DstOut
+            )
+        }
+
+/**
+ * The header's children are pinned, never the list's content: a focus inside the header must not scroll the list
+ * through the header's dragScroll (ContentInViewNode#bringChildIntoView asks this spec).
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/gestures/BringIntoViewSpec.kt#BringIntoViewSpec
+ * not ported: scrollAnimationSpec (platform: deprecated by androidx, no longer supported)
+ * not ported: defaultCalculateScrollDistance, DefaultBringIntoViewSpec (platform: internal to androidx, ours asks no scroll)
+ */
+private val PinnedHeaderSpec = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+/**
+ * softTopEdge mirrored: what lies beyond the last [height] above this element's bottom edge fades down to that
+ * edge, whole again [SoftEdgeLength] above it on the same eased ramp ([height] 0 dp: the element's own bottom edge). A list cut by a zone fades at
+ * that edge too, never a hard clip (the user, 2026-12-18, point 170). [strength], 0 to 1, is read when drawing:
+ * 0 when nothing more lies beyond (the list cannot scroll that way), 1 when rows do, as FadedEdgeBox's bottom
+ * gradient is drawn only while canScrollForward.
+ * https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+ * not ported: FadingLazyComments, ListCommentItem (platform: the snippet's preview content only)
+ */
+internal fun Modifier.softBottomEdge(height: () -> Dp, strength: () -> Float): Modifier =
+    this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val s = strength()
+            if (s <= 0f) return@drawWithContent
+            val end = size.height - height().toPx()
+            drawRect(
+                brush = Brush.easedVerticalGradient(
+                    easing = EaseInOut,
+                    startY = end,
+                    endY = end - SoftEdgeLength.toPx()
+                ),
+                alpha = s,
+                blendMode = BlendMode.DstOut
             )
         }
 
 /** The round actions at the top of a screen. */
 val TopActionSize = 48.dp
+
+/** The soft edges' ramp, the kit's round action (48 dp): two lines of body text, so a row under a title fades instead of reading cut (point 97). */
+internal val SoftEdgeLength = TopActionSize
+
+/*
+ * Haze's eased gradient, as it is (Apache-2.0, Copyright 2024 Christopher Banes and the Haze project contributors):
+ * https://raw.githubusercontent.com/chrisbanes/haze/main/sample/shared/src/commonMain/kotlin/dev/chrisbanes/haze/sample/Gradient.kt#easedVerticalGradient
+ * Alpha runs from 1 at the start to 0 at the end along [easing].
+ */
+internal fun Brush.Companion.easedGradient(
+    easing: Easing,
+    start: Offset = Offset.Zero,
+    end: Offset = Offset.Infinite,
+    numStops: Int = 16,
+): Brush {
+    val colors = List(numStops) { i ->
+        val x = i * 1f / (numStops - 1)
+        Color.Black.copy(alpha = 1f - easing.transform(x))
+    }
+
+    return linearGradient(colors = colors, start = start, end = end)
+}
+
+internal fun Brush.Companion.easedVerticalGradient(
+    easing: Easing,
+    startY: Float = 0.0f,
+    endY: Float = Float.POSITIVE_INFINITY,
+    numStops: Int = 16,
+): Brush = easedGradient(
+    easing = easing,
+    numStops = numStops,
+    start = Offset(x = 0f, y = startY),
+    end = Offset(x = 0f, y = endY),
+)

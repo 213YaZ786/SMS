@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import com.yaz.sms.ui.component.HeroGlow
@@ -962,6 +963,23 @@ private fun ThreadContent(
             }
         }
     }
+    // Back closes the + tiles, then the search, then leaves (point 64): the inputs of ConversationInputManager, in order.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ConversationInputManager.java#onBackPressed
+    val mInputs = listOf(
+        ConversationInput(attachTiles.showAttachmentSourcePicker) { attachTiles.showAttachmentSourcePicker = false },
+        ConversationInput(searching) { searching = false; query = "" }
+    )
+    androidx.activity.compose.BackHandler(enabled = mInputs.any { it.mShowing }) { onBackPressed(mInputs) }
+    // mListScrollListener with the touch slop, hideAllComposeInputs the keyboard and the + tiles (point 63).
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ConversationFragment.java#L231-L268
+    val softwareKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val mScrollToDismissThreshold = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    val mListScrollListener = remember(softwareKeyboard, mScrollToDismissThreshold) {
+        ConversationScrollListener(mScrollToDismissThreshold) {
+            softwareKeyboard?.hide()
+            attachTiles.showAttachmentSourcePicker = false
+        }
+    }
     // The keyboard lifts the conversation with the field, the message being answered kept in sight.
     val keyboard = WindowInsets.ime.exclude(WindowInsets.navigationBars).asPaddingValues().calculateBottomPadding()
     FloatingFrame(
@@ -1032,7 +1050,15 @@ private fun ThreadContent(
                 }
             )
 
-            androidx.compose.animation.AnimatedVisibility(visible = searching) {
+            // On the theme's scheme (ui-rules 16, point 78), as every move of this screen.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            androidx.compose.animation.AnimatedVisibility(
+                visible = searching,
+                enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                    androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                    androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec())
+            ) {
                 SearchBar(query, { query = it }, matches.size, at, onOlder = { if (matches.isNotEmpty()) at = (at + 1) % matches.size }, onNewer = { if (matches.isNotEmpty()) at = (at - 1 + matches.size) % matches.size }, onClose = {
                     searching = false
                     query = ""
@@ -1085,8 +1111,11 @@ private fun ThreadContent(
           androidx.compose.animation.AnimatedVisibility(
               // Under the + tiles' place: it stands aside while they are out.
               visible = away && !attachTiles.isVisible,
-              enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
-              exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
+              // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+              enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                  androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.6f),
+              exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                  androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.6f),
               modifier = Modifier
                   .align(Alignment.BottomEnd)
                   .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -1242,6 +1271,7 @@ private fun ThreadContent(
             reverseLayout = true,
             modifier = Modifier
                 .fillMaxSize()
+                .nestedScroll(mListScrollListener)
                 .padding(horizontal = inset)
                 .onGloballyPositioned { listBottom = it.boundsInWindow().bottom }
                 // Shown once the composer is measured: its first frame never lays the messages
@@ -1262,7 +1292,8 @@ private fun ThreadContent(
         ) {
             // Messages scheduled for later, at the very bottom; a tap cancels one.
             items(scheduled.filter { it.to.toSet() == people.toSet() }, key = { "sched/${it.id}" }) { sc ->
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth().animateItem().padding(vertical = 3.dp)) {
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth().animateItem(MaterialTheme.motionScheme.defaultEffectsSpec(), MaterialTheme.motionScheme.defaultSpatialSpec(), MaterialTheme.motionScheme.defaultEffectsSpec()).padding(vertical = 3.dp)) {
                     FloatingPane(shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp), onClick = {
                         haptics.tick()
                         com.yaz.sms.core.sms.Timed.cancel(context, sc.id)
@@ -1280,7 +1311,8 @@ private fun ThreadContent(
             }
             // Waiting messages sit at the bottom, their ring emptying; a tap takes one back.
             items(waiting.asReversed(), key = { "wait/${it.key}" }) { p ->
-                PendingBubble(p, Modifier.animateItem().padding(vertical = Cluster.SINGLE.top)) {
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                PendingBubble(p, Modifier.animateItem(MaterialTheme.motionScheme.defaultEffectsSpec(), MaterialTheme.motionScheme.defaultSpatialSpec(), MaterialTheme.motionScheme.defaultEffectsSpec()).padding(vertical = Cluster.SINGLE.top)) {
                     haptics.tick()
                     // Already gone when its delay ended a moment ago: nothing to take back.
                     sends.cancel(p.key)?.let { restore = it.text }
@@ -1754,8 +1786,11 @@ private fun UnreadDivider(count: Int) {
 private fun FloatingDay(label: () -> String, visible: () -> Boolean, modifier: Modifier = Modifier) {
     androidx.compose.animation.AnimatedVisibility(
         visible = visible() && label().isNotEmpty(),
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
-        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 },
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+        enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it / 2 },
+        exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it / 2 },
         modifier = modifier
     ) {
         // Plain text, no zone (it does nothing): a halo in the page's own colour keeps it readable over the
@@ -1901,35 +1936,163 @@ private fun rememberCallChoices(phone: String, encrypted: Boolean, canCall: Bool
  */
 @Composable
 internal fun BubbleGlass(shape: androidx.compose.ui.graphics.Shape, mine: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    // Its two colours are ownBubbleTint and ownBubbleInk below, which ColourPairsTest reads (point 59).
     val look = com.yaz.sms.ui.glass.LocalGlass.current
+    val scheme = MaterialTheme.colorScheme
     if (look == null) {
-        ZoneSurface(shape = shape, accent = mine, modifier = modifier, content = content)
+        // Glass off: the accent zone's own fill (ZoneSurface's primaryContainer) is what the faded words are measured on.
+        ZoneSurface(shape = shape, accent = mine, modifier = modifier) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalBubbleGround provides if (mine) scheme.primaryContainer else null, content = content)
+        }
         return
     }
-    val scheme = MaterialTheme.colorScheme
     val glass = if (!mine) look else remember(look, scheme) {
         com.yaz.sms.ui.glass.GlassLook(
             dark = look.dark,
             ground = look.ground,
             halos = look.halos,
-            zoneTint = if (look.dark) scheme.primary.copy(alpha = 0.36f) else scheme.primaryContainer.copy(alpha = 0.55f),
+            zoneTint = ownBubbleTint(look.dark, scheme),
             floatTint = look.floatTint,
             accentTint = look.accentTint,
             quiet = look.quiet
         )
     }
-    val ink = when {
-        !mine -> scheme.onSurface
-        look.dark -> scheme.onSurface
-        else -> scheme.onPrimaryContainer
-    }
+    val ink = if (!mine) scheme.onSurface else ownBubbleInk(look, scheme)
+    // What the faded words and the read tick of one's own bubble are measured against (fadedInk, signOn).
+    val ground = if (!mine) null else com.yaz.sms.ui.component.washedGround(look.ground, look.halos.first().color, ownBubbleTint(look.dark, scheme))
     androidx.compose.material3.Surface(
         modifier = modifier.glassZone(shape, glass, lens = 1f),
         shape = shape,
         color = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = ink,
-        content = content
+        content = { androidx.compose.runtime.CompositionLocalProvider(LocalBubbleGround provides ground, content = content) }
     )
+}
+
+/** The opaque ground under one's own bubble of glass, null anywhere else. */
+internal val LocalBubbleGround = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
+
+/**
+ * [ink] at [alpha] without a [background]; on one's own bubble (a [background]) the ink itself while it reaches a label's
+ * 4.5:1, else white or black (point 59).
+ * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/ZoneSurface.kt#readableOver
+ * not ported: readableOver (in app/src/main/java/com/yaz/sms/ui/component/ZoneSurface.kt#readableOver)
+ */
+internal fun fadedInk(ink: androidx.compose.ui.graphics.Color, alpha: Float, background: androidx.compose.ui.graphics.Color?): androidx.compose.ui.graphics.Color {
+    val foreground = ink.copy(alpha = alpha)
+    if (background == null) return foreground
+    // On one's own bubble nothing is faded: what lies under its glass moves with the light, so the ratio measured on the
+    // wash alone would not hold (the pictures gave 3.6 where the measure passed).
+    val third = com.yaz.sms.ui.component.readableOn(background, androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color.Black)
+    return com.yaz.sms.ui.component.readableOver(background, ink, third, com.yaz.sms.ui.component.LABEL_CONTRAST)
+}
+
+/** A sign's own colour while it reaches 3:1 on [background], else the bubble's ink (point 59): readableOver, keep at the sign's bar. */
+internal fun signOn(sign: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, background: androidx.compose.ui.graphics.Color?): androidx.compose.ui.graphics.Color =
+    if (background == null) sign
+    else com.yaz.sms.ui.component.readableOver(background, sign, ink, com.yaz.sms.ui.component.SIGN_CONTRAST, keep = com.yaz.sms.ui.component.SIGN_CONTRAST)
+
+/**
+ * ConversationFragment's mListScrollListener: dragged into the past beyond the touch slop, once per drag, the keyboard
+ * and the + tiles go (point 63). A nested scroll from the user is SCROLL_STATE_DRAGGING, the release (onPreFling) is
+ * SCROLL_STATE_IDLE; RecyclerView's dy is the pointer's move reversed.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ConversationFragment.java#L231-L268
+ * not ported: mWasScrolledToBottom, mConversationComposeDivider, isScrolledToBottom (platform: no compose divider here)
+ * not ported: getItemAnimator, endAnimations (platform: Compose animates rows)
+ */
+internal class ConversationScrollListener(
+    private val mScrollToDismissThreshold: Float,
+    private val hideAllComposeInputs: () -> Unit
+) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    // Keeps track of cumulative scroll delta during a scroll event, which we may use to hide the media picker & co.
+    private var mCumulativeScrollDelta = 0f
+    private var mScrollToDismissHandled = false
+    private var mScrollState = SCROLL_STATE_IDLE
+
+    fun onScrollStateChanged(newState: Int) {
+        if (newState == SCROLL_STATE_IDLE) {
+            // Reset scroll states.
+            mCumulativeScrollDelta = 0f
+            mScrollToDismissHandled = false
+        }
+        mScrollState = newState
+    }
+
+    fun onScrolled(dx: Float, dy: Float) {
+        if (mScrollState == SCROLL_STATE_DRAGGING && !mScrollToDismissHandled) {
+            mCumulativeScrollDelta += dy
+            // Dismiss the keyboard only when the user scroll up (into the past).
+            if (mCumulativeScrollDelta < -mScrollToDismissThreshold) {
+                hideAllComposeInputs()
+                mScrollToDismissHandled = true
+            }
+        }
+    }
+
+    override fun onPostScroll(
+        consumed: androidx.compose.ui.geometry.Offset,
+        available: androidx.compose.ui.geometry.Offset,
+        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+    ): androidx.compose.ui.geometry.Offset {
+        if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+            if (mScrollState != SCROLL_STATE_DRAGGING) onScrollStateChanged(SCROLL_STATE_DRAGGING)
+            onScrolled(-consumed.x, -consumed.y)
+        }
+        return androidx.compose.ui.geometry.Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+        onScrollStateChanged(SCROLL_STATE_IDLE)
+        return androidx.compose.ui.unit.Velocity.Zero
+    }
+}
+
+private const val SCROLL_STATE_IDLE = 0
+private const val SCROLL_STATE_DRAGGING = 1
+
+/**
+ * ComposeMessageView's onBackPressed, the input manager's: the inputs in their order, the first showing takes Back,
+ * else the conversation is left (point 64). Here the + tiles, then the search; the keyboard takes its own Back first.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ComposeMessageView.java#onBackPressed
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/conversation/ConversationInputManager.java#onBackPressed
+ */
+internal class ConversationInput(val mShowing: Boolean, val hide: () -> Unit) {
+    fun onBackPressed(): Boolean {
+        if (mShowing) {
+            hide()
+            return true
+        }
+        return false
+    }
+}
+
+internal fun onBackPressed(mInputs: List<ConversationInput>): Boolean {
+    for (i in 0 until mInputs.size) {
+        if (mInputs[i].onBackPressed()) {
+            return true
+        }
+    }
+    return false
+}
+
+/** The wash of one's own bubble, the accent: what [ownBubbleInk] is measured against. */
+internal fun ownBubbleTint(dark: Boolean, scheme: androidx.compose.material3.ColorScheme): androidx.compose.ui.graphics.Color =
+    if (dark) scheme.primary.copy(alpha = 0.36f) else scheme.primaryContainer.copy(alpha = 0.55f)
+
+/**
+ * The words on one's own bubble, by their ratio against its wash over the ground (point 59): the site's own colour while
+ * it reaches a label's 4.5:1, else the other of the pair, else the scheme's surface.
+ * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/ZoneSurface.kt#readableOver
+ * not ported: readableOver (in app/src/main/java/com/yaz/sms/ui/component/ZoneSurface.kt#readableOver)
+ */
+internal fun ownBubbleInk(look: com.yaz.sms.ui.glass.GlassLook, scheme: androidx.compose.material3.ColorScheme): androidx.compose.ui.graphics.Color {
+    // The glass's light at its strongest under the wash (washedGround's two layers): the hardest for the words.
+    val background = com.yaz.sms.ui.component.washedGround(look.ground, look.halos.first().color, ownBubbleTint(look.dark, scheme))
+    val foreground = if (look.dark) scheme.onSurface else scheme.onPrimaryContainer
+    val other = if (look.dark) scheme.onPrimaryContainer else scheme.onSurface
+    val composited = com.yaz.sms.ui.component.readableOver(background, foreground, other, com.yaz.sms.ui.component.LABEL_CONTRAST, third = scheme.surface)
+    // A grey wash no role of the pair reaches (monochrome, CMF): white or black, the better of the two, always does.
+    return fadedInk(composited, 1f, background)
 }
 
 @Composable
@@ -2129,7 +2292,7 @@ private fun Bubble(
                 Text(
                     "Translated",
                     style = MaterialTheme.typography.labelSmall,
-                    color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.66f),
+                    color = fadedInk(androidx.compose.material3.LocalContentColor.current, 0.66f, LocalBubbleGround.current),
                     modifier = Modifier.padding(end = 6.dp)
                 )
                 MessageFooter(clock, delivery, starred, onMedia = false, mismatched = mismatched)
@@ -2446,6 +2609,10 @@ private fun Bubble(
                     shape = shape,
                     accent = mine, shadowElevation = com.yaz.sms.ui.glass.ElevationTokens.Level2
                 ) {
+                    // One's own words whole here too, as on the bubble in the thread (LocalBubbleGround, point 59).
+                    val glassLook = com.yaz.sms.ui.glass.LocalGlass.current
+                    val under = if (glassLook == null) MaterialTheme.colorScheme.primaryContainer else com.yaz.sms.ui.component.washedGround(glassLook.ground, glassLook.accentTint)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalBubbleGround provides if (mine) under else null) {
                     MessageBody(
                         words = text, plain = shown, blurred = false,
                         poll = null,
@@ -2454,6 +2621,7 @@ private fun Bubble(
                         tiles = tiles, mine = mine, subject = m.subject,
                         quote = if (quote != null && poll == null) ({ QuoteBlock(quote, mine, onClick = null, onLongClick = null) }) else null
                     )
+                    }
                 }
             }
         // A link not recognized: one capsule of glass just under the message, a tap tells where it goes.

@@ -96,12 +96,19 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup()): List<SetupTile>
             id = "role", name = "Messaging app", title = "Messaging app", icon = AppIcons.Message,
             state = when {
                 setup.roleHeld -> "SMS"
+                // Restricted settings (point 73), the tile's value says where to allow it, as Launcher's guideTiles.
+                // https://raw.githubusercontent.com/213YaZ786/Launcher/main/app/src/main/java/com/yaz/launcher/feature/setup/GuideScreen.kt#guideTiles
+                setup.roleRestricted -> RESTRICTED_SETTINGS
                 setup.roleBlocked -> "Not chosen, open settings"
                 else -> "Not chosen"
             },
             summary = "SMS sends and receives your messages once it is your messaging app. " +
-                if (setup.roleBlocked) "Tap to open Android's default apps." else "Tap to choose.",
-            done = setup.roleHeld, required = true, error = setup.roleBlocked,
+                when {
+                    setup.roleRestricted -> "Tap to open App info."
+                    setup.roleBlocked -> "Tap to open Android's default apps."
+                    else -> "Tap to choose."
+                },
+            done = setup.roleHeld, required = true, error = setup.roleBlocked || setup.roleRestricted,
             onClick = { setup.run(SetupStep.ROLE) }
         ),
         SetupTile(

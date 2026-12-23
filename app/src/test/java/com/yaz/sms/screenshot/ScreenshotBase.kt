@@ -17,6 +17,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.navigation.ReadableScroll
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.glass.rememberGlassLook
@@ -84,6 +85,8 @@ abstract class ScreenshotBase {
                     } else {
                         compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                     }
+                    // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/test/java/com/yaz/dialer/screenshot/ScreenshotBase.kt#checkScreen
+                    checkScreen(path)
                 }
             }
         } finally {
@@ -113,6 +116,8 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/test/java/com/yaz/dialer/screenshot/ScreenshotBase.kt#checkScreen
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

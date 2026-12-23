@@ -3,9 +3,12 @@ package com.yaz.sms.ui.component
 import com.yaz.sms.ui.glass.LocalGlassBackdrop
 import android.view.Gravity
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,8 +78,8 @@ import kotlin.math.roundToInt
  * last in a group of their own in the error colour. The item and the groups
  * are one block centred both ways (Frontr point 66, the user 2026-12-02); a
  * tall item is not lifted and the groups open alone in the middle. Each action
- * answers with its own small motion before it acts; a tap beside the groups or
- * Back closes it.
+ * runs in its tap, its own small motion playing while the menu leaves (the
+ * entrance read backwards); a tap beside the groups or Back closes it.
  *
  * The line puts [tracker] on its outer box (it records the item to lift),
  * calls [open] on a long press, and places [PillMenu] inside that box.
@@ -90,7 +93,10 @@ import kotlin.math.roundToInt
 class PillMenuState internal constructor(private val haptics: Haptics) {
     internal var pressAt by mutableStateOf(Offset.Zero)
     internal var shown by mutableStateOf(false)
-    internal var bounds = Rect.Zero
+    // Compose state, so the lifted copy follows the item when it moves (point 168).
+    internal var bounds by mutableStateOf(Rect.Zero)
+    // The veil's last strength (blur and dim, 0 to 1), the lift's and the exit's fade together.
+    internal var veil = 0f
     internal var picture: GraphicsLayer? = null
     // The icon [iconBounds] marks, on the screen; its place in the item at the finger's down, before the press sinks the item; the icon the
     // menu opens about and the press it opens at (in the item's own coordinates), both fixed when it opens.
@@ -124,6 +130,7 @@ class PillMenuState internal constructor(private val haptics: Haptics) {
         if (haptic) haptics.firm()
         touch = null
         iconTarget = iconAtPress?.translate(bounds.topLeft) ?: icon
+        leaving = false
         shown = true
     }
 
@@ -135,10 +142,25 @@ class PillMenuState internal constructor(private val haptics: Haptics) {
         if (haptic) haptics.firm()
         touch = Offset(x, y)
         iconTarget = null
+        leaving = false
         shown = true
     }
 
+    // The menu leaving, as AnimatedVisibility keeps its content composed while its exit runs (MutableTransitionState's
+    // currentState stays true until the exit is idle): [shown] stays true while the exit plays (the entrance read backwards), so the
+    // rows a caller computes from [shown] stay as they are until it is gone; a second close while it leaves does nothing.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedVisibility.kt#AnimatedVisibility
+    // not ported: AnimatedVisibility's transitions and scopes (platform: the menu animates its own Animatable values, read in place)
+    internal var leaving by mutableStateOf(false)
+
+    /** Closes the menu: it plays its exit, then leaves; the callers' rows stay drawn until then. */
     fun close() {
+        if (shown) leaving = true
+    }
+
+    /** The exit idle: the menu leaves the composition (AnimatedVisibility's currentState turned false). */
+    internal fun gone() {
+        leaving = false
         shown = false
     }
 }
@@ -151,13 +173,21 @@ fun rememberPillMenu(): PillMenuState {
 
 enum class PillMotion { DROP, WIGGLE, BOUNCE }
 
-/** One action of the menu; [danger] writes it in the error colour (delete, block). */
+/**
+ * One row of the menu; [danger] writes it in the error colour (delete, block). [selected] null: an action, as DropdownMenuItem's
+ * selected = null; true or false: a choice among its group, as SelectableDropdownMenuItem (Role.RadioButton, the chosen one in the
+ * selected container with the check in place of its icon). [group]: rows of the same group together, groups in rising order, the
+ * dangerous rows still last.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuItem
+ */
 data class PillItem(
     val icon: ImageVector,
     val label: String,
     val motion: PillMotion,
     val tint: Color? = null,
     val danger: Boolean = false,
+    val selected: Boolean? = null,
+    val group: Int = 0,
     val action: () -> Unit
 )
 
@@ -180,23 +210,46 @@ fun PillMenu(state: PillMenuState, items: List<PillItem>, @Suppress("UNUSED_PARA
     ) {
         // The activity's own screen blurred 24 dp (Android 12 and later); below, a stronger dim, as ZoneDialog's.
         val blur = rememberCrossWindowBlur()
-        BlurBehind(radiusDp = 24, blur = blur)
         val density = LocalDensity.current
         val lift = remember { Animatable(0f) }
+        // The veil's fade on the way out: one progress, on the theme's default effects spec, fading the blur and the
+        // dim with the lift; they leave with the window, never in one frame (point 168). The window's own animations are off, as HoldMenu's.
+        // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/HoldMenu.kt#HoldMenu
+        val fade = remember { Animatable(1f) }
+        BlurBehind(
+            radiusDp = 24,
+            blur = blur,
+            strength = { minOf(lift.value.coerceIn(0f, 1f), fade.value).also { state.veil = it } },
+            noWindowAnimation = true
+        )
         val pane = remember { Animatable(0f) }
         // The picture's way from the item's own place (0) to its centred one (1).
         val travel = remember { Animatable(0f) }
         // Every movement reads the theme's motion scheme (MotionScheme.expressive() in every app's theme): the lift, a small part, on its
         // fastSpatialSpec, the travel and the groups growing on its defaultSpatialSpec.
         // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
-        // not ported: MotionScheme's standard() and slow specs (the theme is expressive; nothing here is slow); the effects specs (the groups'
-        // alpha rides on their growth, one value)
+        // not ported: MotionScheme's standard() and slow specs (platform: the theme is expressive, nothing here slow)
         val motionScheme = MaterialTheme.motionScheme
-        LaunchedEffect(Unit) {
-            launch { lift.animateTo(1f, motionScheme.fastSpatialSpec()) }
-            // Beside its item the picture stays at its own place: no travel.
-            if (!beside) launch { travel.animateTo(1f, motionScheme.defaultSpatialSpec()) }
-            pane.animateTo(1f, motionScheme.defaultSpatialSpec())
+        LaunchedEffect(state.leaving) {
+            if (!state.leaving) {
+                launch { lift.animateTo(1f, motionScheme.fastSpatialSpec()) }
+                // Beside its item the picture stays at its own place: no travel.
+                if (!beside) launch { travel.animateTo(1f, motionScheme.defaultSpatialSpec()) }
+                pane.animateTo(1f, motionScheme.defaultSpatialSpec())
+            } else {
+                // The exit, the entrance read backwards and short: the picture settles and travels back to the item's own place on the
+                // fast spatial spec, the groups fade and shrink on the fast effects spec; then the menu is gone.
+                // The way back never overshoots its place: the effects spec has no bounce (point 168), the spatial one
+                // only brings it in. The veil fades on its own tween and the menu is gone when the last has ended.
+                val back = launch { lift.animateTo(0f, motionScheme.fastEffectsSpec()) }
+                val home = launch { if (!beside) travel.animateTo(0f, motionScheme.fastEffectsSpec()) }
+                val veil = launch { fade.animateTo(0f, motionScheme.defaultEffectsSpec()) }
+                pane.animateTo(0f, motionScheme.fastEffectsSpec())
+                back.join()
+                home.join()
+                veil.join()
+                state.gone()
+            }
         }
         var origin by remember { mutableStateOf<Offset?>(null) }
         // Beside its item: the point the groups grow from (setPivotForOpenCloseAnimation's), known once they are placed; the drag layer's
@@ -224,7 +277,10 @@ fun PillMenu(state: PillMenuState, items: List<PillItem>, @Suppress("UNUSED_PARA
             // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuGroup
             // not ported: DropdownMenuGroup (GlassMenu.kt's own, called with its index and count), the shapes, colours,
             // elevations and padding parameters (the glass group draws its own)
-            val groups = listOf(items.filterNot { it.danger }, items.filter { it.danger }).filter { it.isNotEmpty() }
+            // The caller's groups ([PillItem.group]) in rising order, each in the caller's order, as GroupedMenuSample lays its
+            // DropdownMenuGroups one after the other; the dangerous rows still last.
+            val groups = (items.filterNot { it.danger }.groupBy { it.group }.toSortedMap().values + listOf(items.filter { it.danger }))
+                .filter { it.isNotEmpty() }
             // The pane is measured, not computed from a row count: its rows grow with their labels (another
             // language, the 200 % font), so its height and width come from them. Width: at least 260 dp, the
             // widest label's one line width when that is more, never past the screen less its margins; height
@@ -262,7 +318,9 @@ fun PillMenu(state: PillMenuState, items: List<PillItem>, @Suppress("UNUSED_PARA
                                     // from ArrowPopup's pivot.
                                     transformOrigin = if (beside) pivot else TransformOrigin(0.5f, if (lifted) 0f else 0.5f)
                                 }
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                                // A tap on the pane is consumed so the scrim behind does not close, by no control: TalkBack
+                                // finds no unnamed button here.
+                                .pointerInput(Unit) { detectTapGestures { } }
                                 .verticalScroll(rememberScrollState())
                                 // Room inside the scroll's clip for the groups' shadows, above the first and under the last.
                                 .padding(vertical = PANE_SHADOW_ROOM),
@@ -271,9 +329,13 @@ fun PillMenu(state: PillMenuState, items: List<PillItem>, @Suppress("UNUSED_PARA
                             groups.forEachIndexed { index, group ->
                                 DropdownMenuGroup(index = index, count = groups.size) {
                                     group.forEach { entry ->
+                                        // As DropdownMenuItem's onClick: the action runs in the tap itself, the menu leaving
+                                        // around it; a row tapped while the menu leaves does nothing.
                                         PillRow(entry) {
-                                            state.close()
-                                            entry.action()
+                                            if (!state.leaving) {
+                                                state.close()
+                                                entry.action()
+                                            }
                                         }
                                     }
                                 }
@@ -343,8 +405,9 @@ fun PillMenu(state: PillMenuState, items: List<PillItem>, @Suppress("UNUSED_PARA
 }
 
 /**
- * An item's motion: plays it, then runs the action once. Each step moves a small part (the row's icon), so each is on the theme's
- * fastSpatialSpec, read by the row from MaterialTheme.motionScheme.
+ * An item's motion: plays it once, while the menu leaves (the action has already run in the tap, as DropdownMenuItem's onClick).
+ * Each step moves a small part (the row's icon), so each is on the theme's fastSpatialSpec, read by the row from
+ * MaterialTheme.motionScheme.
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
  */
 @Stable
@@ -353,7 +416,7 @@ private class PillPlay(private val scope: kotlinx.coroutines.CoroutineScope) {
     val turn = Animatable(0f)
     private var busy = false
 
-    fun run(motion: PillMotion, motionScheme: MotionScheme, onDone: () -> Unit) {
+    fun run(motion: PillMotion, motionScheme: MotionScheme) {
         if (busy) return
         busy = true
         scope.launch {
@@ -369,7 +432,6 @@ private class PillPlay(private val scope: kotlinx.coroutines.CoroutineScope) {
                     drop.animateTo(0f, motionScheme.fastSpatialSpec())
                 }
             }
-            onDone()
         }
     }
 }
@@ -377,33 +439,53 @@ private class PillPlay(private val scope: kotlinx.coroutines.CoroutineScope) {
 /**
  * A row of a group: GlassMenu.kt's DropdownMenuItemContent (the whole row the tap target, 48 dp at least, 16 dp from the
  * sides, 12 dp above and below), its icon first, then its name, as DropdownMenuItem lays a leadingIcon and its text;
- * the action's motion plays on the icon, then it runs. Icon and name are one group centred in the row (the row's
- * default arrangement), the name weighted with fill = false and centred. It wraps between words (a longer language,
- * the 200 % font) and a single word too wide for the row shrinks last (TextAutoSize.StepBased,
- * https://developer.android.com/develop/ui/compose/text/autosize).
- * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuGroup
+ * the action runs in the tap and its motion plays on the icon while the menu leaves. Icon and name are one group centred
+ * in the row (the row's default arrangement), the name weighted with fill = false and centred. It wraps between words (a
+ * longer language, the 200 % font) and a single word too wide for the row shrinks last (TextAutoSize.StepBased).
+ * A choice ([PillItem.selected] not null) as Menu.kt's DropdownMenuItemContent with selected: Surface(selected, onClick), that
+ * is Modifier.selectable, with Role.RadioButton as SelectableDropdownMenuItem; isSelected, the selected container and its
+ * content colour, and the selectedLeadingIcon in the leadingIcon's place: the check, as SelectableDropdownMenuItem draws
+ * MenuIcons.Check for its chosen row (DropdownMenuItem's `if (selected && selectedLeadingIcon != null) selectedLeadingIcon
+ * else leadingIcon`). An action (selected null) keeps Role.Button.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuItem
+ * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/GlassMenu.kt#SelectableDropdownMenuItem
+ * not ported: supportingText, trailingContent, enabled, shapes, colors, contentPadding (platform: the glass group draws its
+ * own row), the container colour (in ui/component/GlassMenu.kt#DropdownMenuItemContent), SelectableDropdownMenuItem's
+ * count badge (platform: menu rows carry no count)
  */
 @Composable
-private fun PillRow(item: PillItem, onDone: () -> Unit) {
+private fun PillRow(item: PillItem, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val play = remember { PillPlay(scope) }
     val motionScheme = MaterialTheme.motionScheme
-    val ink = if (item.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val selected = item.selected
+    val isSelected = selected == true
+    val textColor = when {
+        item.danger -> MaterialTheme.colorScheme.error
+        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val ink = textColor
+    val interactionSource = remember { MutableInteractionSource() }
+    val onItemClick = {
+        haptics.tick()
+        onClick()
+        play.run(item.motion, motionScheme)
+    }
     DropdownMenuItemContent(
-        selected = false,
-        interaction = Modifier.clickable(
-            role = Role.Button,
-            onClick = {
-                haptics.tick()
-                play.run(item.motion, motionScheme, onDone)
-            }
-        )
+        selected = isSelected,
+        interaction = if (selected != null) {
+            Modifier.selectable(selected = selected, interactionSource = interactionSource, indication = LocalIndication.current, role = Role.RadioButton, onClick = onItemClick)
+        } else {
+            Modifier.clickable(interactionSource = interactionSource, indication = LocalIndication.current, role = Role.Button, onClick = onItemClick)
+        }
     ) {
+        // The chosen row's selectedLeadingIcon, the check, in place of its own icon.
         Icon(
-            item.icon,
+            if (isSelected) MenuIcons.Check else item.icon,
             contentDescription = null,
-            tint = if (item.danger) ink else item.tint ?: ink,
+            tint = if (item.danger || isSelected) ink else item.tint ?: ink,
             modifier = Modifier.size(24.dp).graphicsLayer {
                 translationY = play.drop.value * 10.dp.toPx()
                 rotationZ = play.turn.value

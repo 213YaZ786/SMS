@@ -117,7 +117,10 @@ internal fun MessageFooter(
     mismatched: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
-    val ink = if (onMedia) Color.White else LocalContentColor.current.copy(alpha = 0.66f)
+    // Measured on one's own bubble (ThreadScreen.kt#fadedInk, point 59).
+    val ground = LocalBubbleGround.current
+    val ink = if (onMedia) Color.White else fadedInk(LocalContentColor.current, 0.66f, ground)
+    val mark = signOn(scheme.primary, LocalContentColor.current, ground)
     val gap = 10.dp
     val edge = 12.dp
     // No lift: ContentAvoidingLayout centres this row on the last line of words.
@@ -134,7 +137,7 @@ internal fun MessageFooter(
         }
     ) {
         if (starred) {
-            Icon(AppIcons.Star, contentDescription = "Starred", tint = if (onMedia) scheme.inversePrimary else scheme.primary, modifier = Modifier.size(12.dp))
+            Icon(AppIcons.Star, contentDescription = "Starred", tint = if (onMedia) scheme.inversePrimary else mark, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(4.dp))
         }
         Text(time, style = MaterialTheme.typography.labelSmall, color = ink)
@@ -159,7 +162,7 @@ internal fun MessageFooter(
                     contentDescription = delivery.word,
                     tint = when {
                         failed -> scheme.error
-                        read -> if (onMedia) scheme.inversePrimary else scheme.primary
+                        read -> if (onMedia) scheme.inversePrimary else mark
                         else -> ink
                     },
                     modifier = Modifier.size(TickSide).drawWithContent {

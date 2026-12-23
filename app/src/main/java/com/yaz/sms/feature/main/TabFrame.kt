@@ -56,6 +56,8 @@ fun TabFrame(
     scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
     /** True while the top must stay (a selection taken, the search open): it never slides away. */
     pinTop: Boolean = false,
+    /** On the top row alone (its controls fade while a selection covers them). */
+    topModifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val inset = LocalReadableInset.current
@@ -136,7 +138,7 @@ fun TabFrame(
                     }
             ) {
                 Column {
-                    FloatingTop(title = title, leading = leading, center = center, trailing = { FloatingAction(AppIcons.Settings, "Settings", onOpenSettings) })
+                    FloatingTop(title = title, modifier = topModifier, leading = leading, center = center, trailing = { FloatingAction(AppIcons.Settings, "Settings", onOpenSettings) })
                     // Until SMS can take messages, the steps to get there come first; their 4 dp only with the card, which
                     // SetupZone draws on its modifier (no card, no room).
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { SetupZone(Modifier.padding(top = 4.dp)) }

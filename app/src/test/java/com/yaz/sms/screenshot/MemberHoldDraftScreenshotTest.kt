@@ -20,6 +20,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.feature.thread.CallChoices
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.feature.thread.GroupMember
 import com.yaz.sms.feature.thread.GroupTools
 import com.yaz.sms.feature.thread.PersonPage
@@ -88,10 +89,9 @@ class MemberHoldDraftScreenshotTest {
             hold()
             repeat(30) { compose.mainClock.advanceTimeByFrame() }
             compose.waitForIdle()
-            captureScreenRoboImage(
-                "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+            captureScreenRoboImage(path, roborazziOptions = options)
+            checkScreen(path)
         }
     }
 

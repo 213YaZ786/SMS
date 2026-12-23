@@ -67,6 +67,8 @@ import com.yaz.sms.core.security.isSensitiveData
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.yaz.sms.ui.component.FloatingPane
+import com.yaz.sms.ui.component.softBottomEdge
+import com.yaz.sms.ui.component.softTopEdge
 import com.yaz.sms.ui.component.ZoneAlertDialog
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
@@ -492,7 +494,17 @@ fun EffectSheet(carried: Boolean, words: String, canSend: Boolean, onLater: (() 
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // The message and the effectSelector scroll together when the words are long or the font is large.
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Both cut edges fade while more waits beyond them (point 78), never a hard clip, as ChoiceDialog's.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                val scrollState = rememberScrollState()
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .softTopEdge({ 0.dp }, { if (scrollState.canScrollBackward) 1f else 0f })
+                        .softBottomEdge({ 0.dp }, { if (scrollState.canScrollForward) 1f else 0f })
+                        .verticalScroll(scrollState),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.CenterEnd) {
                         Box(
                             Modifier
@@ -505,12 +517,17 @@ fun EffectSheet(carried: Boolean, words: String, canSend: Boolean, onLater: (() 
                             contentAlignment = Alignment.CenterEnd
                         ) {
                             com.yaz.sms.ui.component.ZoneSurface(shape = Clusters.corners(Cluster.SINGLE, true), accent = true) {
+                                // One's own words whole, as on the bubble in the thread (LocalBubbleGround, point 59).
+                                val glassLook = com.yaz.sms.ui.glass.LocalGlass.current
+                                val under = if (glassLook == null) MaterialTheme.colorScheme.primaryContainer else com.yaz.sms.ui.component.washedGround(glassLook.ground, glassLook.accentTint)
+                                androidx.compose.runtime.CompositionLocalProvider(LocalBubbleGround provides under) {
                                 MessageBody(
                                     words = androidx.compose.ui.text.AnnotatedString(words), plain = words, blurred = inked, poll = null,
                                     visual = emptyList(), kinds = emptyList<com.yaz.sms.core.security.MediaCheck.Kind?>(), held = true,
                                     footer = { mismatched, onMedia -> MessageFooter(clockOf(context, System.currentTimeMillis()), Delivery.Sending, false, onMedia = onMedia, mismatched = mismatched) },
                                     onMore = null, interactive = false, mine = true
                                 )
+                                }
                             }
                         }
                     }

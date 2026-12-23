@@ -6,7 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.util.Log
@@ -48,7 +53,11 @@ class MessageNotifier(private val context: Context) {
      * https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/notifications/v2/DefaultMessageNotifier.kt#setVisibleThread
      */
     fun show(threadId: Long, subscription: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-        if (threadId == visibleThread) return
+        if (threadId == visibleThread) {
+            // Seen arriving in its open conversation: the soft sound alone (requests.md point 65).
+            if (!silenced(threadId)) playObservableConversationNotificationSound(participantsOf(threadId).firstOrNull().orEmpty())
+            return
+        }
         val unread = unread(threadId)
         if (unread.isEmpty() || (silenced(threadId) && !breaksThrough(threadId, unread.map { it.second }))) {
             cancel(threadId)
@@ -57,6 +66,11 @@ class MessageNotifier(private val context: Context) {
         // The quiet sales senders and the spam, for every arrival (SMS, MMS, chat), in one place.
         if (!getNotificationState(threadId, unread.last().first, unread.last().second, subscription)) return
         val address = unread.last().first
+        // Seen arriving at the top of the list: the soft sound and no notification, as AOSP's processAndSend.
+        if (isNewMessageObservable(threadId)) {
+            playObservableConversationNotificationSound(address)
+            return
+        }
         val name = ContactLookup.nameOf(context, address) ?: Numbers.format(context, address)
         // Their face on the conversation, its shortcut and its bubble.
         val face = Faces.of(context, address, name)
@@ -78,15 +92,7 @@ class MessageNotifier(private val context: Context) {
             style.addMessage(Markup.plain(Effects.plain(SmsReactions.plain(body))), date, author)
         }
         val code = Codes.find(unread.last().second)
-        // Someone with a vibration of their own rings on its channel: the one
-        // the Contacts app keeps in the contact first, else the one set here.
-        val look = com.yaz.sms.core.dial.ContactLook.ofNumber(context, address)
-        val signature = look?.vibration?.takeIf { it in Signatures.patterns }
-            ?: runCatching {
-                org.koin.core.context.GlobalContext.get().get<com.yaz.sms.data.settings.SettingsStore>().current.signatures[Signatures.key(address)]
-            }.getOrNull()
-        // Their own sound too, when the Contacts app keeps one for them.
-        val builder = NotificationCompat.Builder(context, Signatures.channel(context, signature, look?.tone) ?: CHANNEL)
+        val builder = NotificationCompat.Builder(context, channelOf(address))
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -154,6 +160,52 @@ class MessageNotifier(private val context: Context) {
     fun cancel(threadId: Long) = notifications.cancel(threadId.toInt())
 
     /**
+     * The conversation is on screen, or the list shows its newest one with the window focused: its message is seen
+     * arriving.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/DataModel.java#isNewMessageObservable
+     * not ported: isFocusedConversation (in app/src/main/java/com/yaz/sms/core/sms/MessageNotifier.kt#MessageNotifier)
+     */
+    private fun isNewMessageObservable(conversationId: Long): Boolean =
+        isConversationListScrolledToNewestConversation || conversationId == visibleThread
+
+    /**
+     * Play the observable conversation notification sound: the channel's own sound at a quarter of the notification
+     * volume, stopped after five seconds; nothing when the ringer is not Normal.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/BugleNotifications.java#playObservableConversationNotificationSound
+     * not ported: NotificationPlayer (platform: android.media.Ringtone plays the sound)
+     */
+    private fun playObservableConversationNotificationSound(conversationId: String) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val silenced = audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        if (silenced) {
+            return
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        var channel = manager.getNotificationChannel(channelOf(conversationId))
+        if (channel == null) {
+            channel = manager.getNotificationChannel(CHANNEL)
+        }
+        val player = channel?.sound?.let { RingtoneManager.getRingtone(context, it) } ?: return
+        player.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+        player.volume = OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME
+        player.play()
+        // Stop the sound after five seconds to handle continuous ringtones
+        Handler(Looper.getMainLooper()).postDelayed({ player.stop() }, 5000)
+    }
+
+    // Someone with a vibration of their own rings on its channel: the one the Contacts app keeps in the contact first,
+    // else the one set here. Their own sound too, when the Contacts app keeps one for them. Else the Messages channel.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/core/sms/MessageNotifier.kt#L81-L89
+    private fun channelOf(address: String): String {
+        val look = com.yaz.sms.core.dial.ContactLook.ofNumber(context, address)
+        val signature = look?.vibration?.takeIf { it in Signatures.patterns }
+            ?: runCatching {
+                org.koin.core.context.GlobalContext.get().get<com.yaz.sms.data.settings.SettingsStore>().current.signatures[Signatures.key(address)]
+            }.getOrNull()
+        return Signatures.channel(context, signature, look?.tone) ?: CHANNEL
+    }
+
+    /**
      * The conversation was opened or sent again: its "Not sent" notification goes, as
      * checkFailedMessages cancels the failure notification when no failed message is left.
      * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/MessageNotificationState.java#checkFailedMessages
@@ -210,8 +262,17 @@ class MessageNotifier(private val context: Context) {
     /** A message that came over the rich chat, shown in its number's conversation. */
     fun showRich(phone: String, text: String) {
         val thread = runCatching { Telephony.Threads.getOrCreateThreadId(context, phone) }.getOrNull() ?: return
-        if (silenced(thread) || thread == visibleThread) return
+        if (silenced(thread)) return
+        // Seen arriving (the open conversation, or the list at its top): the soft sound alone, as show() above.
+        if (thread == visibleThread) {
+            playObservableConversationNotificationSound(phone)
+            return
+        }
         if (!getNotificationState(thread, phone, text, SubscriptionManager.INVALID_SUBSCRIPTION_ID)) return
+        if (isNewMessageObservable(thread)) {
+            playObservableConversationNotificationSound(phone)
+            return
+        }
         val name = ContactLookup.nameOf(context, phone) ?: Numbers.format(context, phone)
         val sender = Person.Builder().setName(name).setKey(phone).setIcon(Faces.of(context, phone, name)).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
@@ -503,6 +564,21 @@ class MessageNotifier(private val context: Context) {
          */
         @Volatile
         var visibleThread: Long = -1L
+
+        /**
+         * The list shown at its newest conversation with the window focused, set by the conversations screen
+         * (setScrolledToNewestConversation), false when it pauses.
+         * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/datamodel/DataModel.java#isNewMessageObservable
+         * not ported: isNewMessageObservable (in app/src/main/java/com/yaz/sms/core/sms/MessageNotifier.kt#MessageNotifier)
+         */
+        @Volatile
+        var isConversationListScrolledToNewestConversation = false
+
+        /**
+         * This is the volume at which to play the observable-conversation notification sound, expressed as a fraction
+         * of the system notification volume (BugleNotifications).
+         */
+        private const val OBSERVABLE_CONVERSATION_NOTIFICATION_VOLUME = 0.25f
 
         fun clearVisibleThread() {
             visibleThread = -1L

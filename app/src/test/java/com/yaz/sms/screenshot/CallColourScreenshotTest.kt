@@ -32,6 +32,7 @@ import com.materialkolor.dynamiccolor.MaterialDynamicColors
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.SchemeTonalSpot
 import com.yaz.sms.feature.thread.CallButtons
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.feature.thread.CallChoices
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingTop
@@ -197,7 +198,9 @@ class CallColourScreenshotTest {
         compose.waitForIdle()
         compose.onAllNodes(hasContentDescription("More") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
-        captureScreenRoboImage("src/test/screenshots/${screenshotName}.png", roborazziOptions = options)
+        val path = "src/test/screenshots/${screenshotName}.png"
+        captureScreenRoboImage(path, roborazziOptions = options)
+        checkScreen(path)
     }
 
     private fun capture(seedName: String, seed: Int) {

@@ -83,6 +83,10 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     LaunchedEffect(allowed) { if (allowed) book.refresh() }
     val entries by book.entries.collectAsState()
+    // No "No contact found" before the contacts are back (point 78), as ContactsFragment shows its empty view only in
+    // onLoadFinished: PhoneBook.loaded.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-22.2/java/com/android/dialer/contactsfragment/ContactsFragment.java#onLoadFinished
+    val loaded by book.loaded.collectAsState()
     val people = remember(entries) { People.of(entries) }
     var query by rememberSaveable { mutableStateOf("") }
     // Several people: a group, sent as picture messages to all.
@@ -273,8 +277,24 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                SearchPill(query, { query = it }, hint = "Name or number", modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(), floating = true)
+            // Focus and the keyboard on opening; beside the field (the kit's SearchPill) the keypad toggle while it is
+            // empty, its cross taking its place, as updateTextInputButtonsVisibility.
+            // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/contact/ContactPickerFragment.java#updateTextInputButtonsVisibility
+            var mRecipientTextViewInputType by rememberSaveable { mutableStateOf(android.text.InputType.TYPE_CLASS_TEXT) }
+            val keypad = mRecipientTextViewInputType == android.text.InputType.TYPE_CLASS_PHONE
+            val imeKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SetInputType(mRecipientTextViewInputType) {
+                        SearchPill(query, { query = it }, hint = "Name or number", modifier = Modifier.fillMaxWidth(), floating = true, autoFocus = true)
+                    }
+                }
+                if (query.isEmpty()) Box(Modifier.padding(start = 8.dp)) {
+                    FloatingAction(if (keypad) AppIcons.Keyboard else AppIcons.Dialpad, if (keypad) "Letters" else "Keypad", {
+                        mRecipientTextViewInputType = onMenuItemClick(mRecipientTextViewInputType)
+                        imeKeyboard?.show()
+                    })
+                }
             }
         }
     ) { padding ->
@@ -317,7 +337,7 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
             // A typed entry that is no number says so, as AOSP's "Invalid contact" toast does for a chip it cannot resolve
             // (onInvalidContactChipsPruned): under the field, nothing to send to. A name that finds nobody says so too.
             // Not ported: onInvalidContactChipsPruned's Toast (the line stays under the field), onEntryComplete (no done key here).
-            if (typed == null && found.isEmpty() && query.isNotBlank()) {
+            if (typed == null && found.isEmpty() && query.isNotBlank() && loaded) {
                 item(key = "invalid") {
                     val number = query.any { it.isDigit() || it == '+' }
                     Text(
@@ -349,6 +369,41 @@ fun NewMessageScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
         }
     }
 }
+
+/**
+ * The recipient field's setInputType on Compose's text input: the request of the field inside is wrapped and its
+ * outAttributes given the input type, the session restarted when the interceptor changes.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/platform/PlatformTextInputModifierNode.kt#InterceptPlatformTextInput
+ * not ported: InterceptPlatformTextInput (platform: Compose's own function, called)
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+internal fun SetInputType(inputType: Int, content: @Composable () -> Unit) {
+    val interceptor = remember(inputType) {
+        androidx.compose.ui.platform.PlatformTextInputInterceptor { request, nextHandler ->
+            nextHandler.startInputMethod(
+                androidx.compose.ui.platform.PlatformTextInputMethodRequest { outAttributes ->
+                    request.createInputConnection(outAttributes).also { outAttributes.inputType = inputType }
+                }
+            )
+        }
+    }
+    androidx.compose.ui.platform.InterceptPlatformTextInput(interceptor, content)
+}
+
+/**
+ * The button's tap, ContactPickerFragment's onMenuItemClick for action_ime_dialpad_toggle: the mRecipientTextView's
+ * input type between a phone's keypad (TYPE_CLASS_PHONE) and letters (TYPE_CLASS_TEXT).
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/ui/contact/ContactPickerFragment.java#onMenuItemClick
+ * not ported: action_add_more_participants, action_confirm_participants (in app/src/main/java/com/yaz/sms/feature/compose/NewMessageScreen.kt#NewMessageScreen)
+ * not ported: action_delete_text (in app/src/main/java/com/yaz/sms/ui/component/SearchPill.kt#SearchPill)
+ */
+internal fun onMenuItemClick(mRecipientTextViewInputType: Int): Int =
+    if ((mRecipientTextViewInputType and android.text.InputType.TYPE_CLASS_PHONE) != android.text.InputType.TYPE_CLASS_PHONE) {
+        android.text.InputType.TYPE_CLASS_PHONE
+    } else {
+        android.text.InputType.TYPE_CLASS_TEXT
+    }
 
 /** The carrier config key of the recipient limit (SmsManager.MMS_CONFIG_RECIPIENT_LIMIT) and the limit when it gives none (MmsConfig). */
 private const val CONFIG_RECIPIENT_LIMIT = SmsManager.MMS_CONFIG_RECIPIENT_LIMIT

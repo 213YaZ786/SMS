@@ -117,6 +117,16 @@ class SmsStatusReceiver : BroadcastReceiver() {
         /** The tally of every message with parts out: the key is the message's place in the store. */
         private val pendingMessageMap = ConcurrentHashMap<Uri, SendResult>()
 
+        // Android's own refusals, the sent intent's result codes that are not the carrier's, each in its words
+        // (requests.md point 69): they come without an error code, so they are told by their result code.
+        private val androidRefusals = mapOf(
+            SmsManager.RESULT_ERROR_RADIO_OFF to "Not sent: the radio is off",
+            SmsManager.RESULT_ERROR_NO_SERVICE to "Not sent: no service",
+            SmsManager.RESULT_ERROR_LIMIT_EXCEEDED to "Not sent: Android's sending limit",
+            SmsManager.RESULT_ERROR_SHORT_CODE_NOT_ALLOWED to "Not sent: Android blocked this number",
+            SmsManager.RESULT_ERROR_SHORT_CODE_NEVER_ALLOWED to "Not sent: Android blocked this number"
+        )
+
         /** A message sent again as the same row starts a new tally. */
         fun forget(requestId: Uri) {
             pendingMessageMap.remove(requestId)
@@ -132,7 +142,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
         fun setResult(context: Context, requestId: Uri, resultCode: Int, errorCode: Int, partId: Int, parts: Int, subId: Int) {
             if (resultCode != Activity.RESULT_OK) {
                 Log.e(TAG, "SmsSender: failure in sending message part. requestId=$requestId partId=$partId resultCode=$resultCode errorCode=$errorCode")
-                if (errorCode != NO_ERROR_CODE) toast(context, getSendErrorToastMessage(context, subId, errorCode))
+                if (errorCode != NO_ERROR_CODE || resultCode in androidRefusals) toast(context, getSendErrorToastMessage(context, subId, errorCode, resultCode))
             } else {
                 Log.v(TAG, "SmsSender: received sent result. requestId=$requestId partId=$partId resultCode=$resultCode")
             }
@@ -165,12 +175,14 @@ class SmsStatusReceiver : BroadcastReceiver() {
         }
 
         /**
-         * The carrier's refusal in one short line, as AOSP Messaging's getSendErrorToastMessage names the carrier; its
-         * error code stays in the log (setResult), never in the words (the user, 2026-12-02: no code shown).
+         * Android's own refusal by its words (androidRefusals), else the carrier's refusal in one short line, as AOSP
+         * Messaging's getSendErrorToastMessage names the carrier; its error code stays in the log (setResult), never in
+         * the words (the user, 2026-12-02: no code shown).
          * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Messaging/lineage-23.0/src/com/android/messaging/sms/SmsSender.java#getSendErrorToastMessage
          */
         @Suppress("UNUSED_PARAMETER")
-        internal fun getSendErrorToastMessage(context: Context, subId: Int, errorCode: Int): String {
+        internal fun getSendErrorToastMessage(context: Context, subId: Int, errorCode: Int, resultCode: Int = SmsManager.RESULT_ERROR_GENERIC_FAILURE): String {
+            androidRefusals[resultCode]?.let { return it }
             val carrierName = runCatching {
                 val telephony = context.getSystemService(TelephonyManager::class.java)
                 (if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) telephony?.createForSubscriptionId(subId) else telephony)?.networkOperatorName

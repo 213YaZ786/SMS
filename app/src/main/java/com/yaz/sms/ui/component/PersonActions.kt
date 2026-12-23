@@ -1,12 +1,6 @@
 package com.yaz.sms.ui.component
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.ContactsContract
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -97,20 +91,20 @@ fun PersonActions(
     val saved = contactId != null
     val tiles = remember(number, contactId, contact, onCall, onMessage, onContact, onCopy) {
         buildList {
-            if (onCall != null || isIntentRegistered(context, dialIntent(number))) {
+            if (onCall != null || NumberActions.isIntentRegistered(context, NumberActions.dialIntent(number))) {
                 add(PersonActionSpec(AppIcons.Call, "Call", "Call") { onCall?.invoke() ?: NumberActions.dial(context, number) })
             }
-            if (onMessage != null || isIntentRegistered(context, messageIntent(number))) {
+            if (onMessage != null || NumberActions.isIntentRegistered(context, NumberActions.messageIntent(number))) {
                 add(PersonActionSpec(AppIcons.Message, "Message", "Message") { onMessage?.invoke() ?: NumberActions.message(context, number) })
             }
             if (!contact) {
                 // The page is the contact itself: nothing to open or add.
             } else if (saved) {
                 val id = contactId ?: 0L
-                if (onContact != null || (id > 0 && isIntentRegistered(context, openIntent(id)))) {
+                if (onContact != null || (id > 0 && NumberActions.isIntentRegistered(context, NumberActions.openIntent(id)))) {
                     add(PersonActionSpec(AppIcons.Person, "Contact", "Contact") { onContact?.invoke() ?: NumberActions.openContact(context, id) })
                 }
-            } else if (onContact != null || isIntentRegistered(context, addIntent(number))) {
+            } else if (onContact != null || NumberActions.isIntentRegistered(context, NumberActions.addIntent(number))) {
                 add(PersonActionSpec(AppIcons.PersonAdd, "Add contact", "Add contact") { onContact?.invoke() ?: NumberActions.addContact(context, number) })
             }
             add(PersonActionSpec(AppIcons.Copy, "Copy", "Copy number") { onCopy?.invoke() ?: NumberActions.copy(context, number) })
@@ -216,7 +210,10 @@ fun PersonActionTile(
     val haptics = rememberHaptics()
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val sink by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.45f, stiffness = 700f), label = "sink")
+    // A press: the theme's MotionScheme fastSpatialSpec, no spring of ours.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (the app theme's own MotionScheme.expressive())
+    val sink by animateFloatAsState(if (pressed) 0.9f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sink")
     // A tile on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
     ZoneSurface(
@@ -262,19 +259,5 @@ fun PersonActionTile(
     }
 }
 
-// The intents of NumberActions, to ask whether an app answers them.
-private fun dialIntent(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
-
-private fun messageIntent(number: String) = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
-
-private fun openIntent(id: Long) =
-    Intent(Intent.ACTION_VIEW, Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, id.toString()))
-
-private fun addIntent(number: String) =
-    Intent(Intent.ACTION_INSERT_OR_EDIT).setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
-        .putExtra(ContactsContract.Intents.Insert.PHONE, number)
-
-/** AOSP Contacts' PhoneCapabilityTester.isIntentRegistered, with its MATCH_DEFAULT_ONLY. */
-private fun isIntentRegistered(context: Context, intent: Intent): Boolean =
-    runCatching { context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty() }
-        .getOrDefault(false)
+// The intents and the check live in NumberActions, where the menus of the lists ask them too.
+// not ported: dialIntent, messageIntent, openIntent, addIntent, isIntentRegistered (in ../../core/dial/NumberActions.kt#NumberActions)

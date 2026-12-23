@@ -29,6 +29,8 @@ import androidx.compose.material3.ShapeDefaults
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.BoldIconButton
 import com.yaz.sms.ui.component.QuietButton
+import com.yaz.sms.ui.component.softBottomEdge
+import com.yaz.sms.ui.component.softTopEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
@@ -100,8 +102,14 @@ internal fun PollDialog(onSend: (String, List<String>) -> Unit, onDismiss: () ->
             // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
             ProvideTextStyle(TextStyle(textDirection = TextDirection.Content)) {
                 // The dialog's text slot is bounded (ZoneAlertDialog's weight): six choices at a 200 % font scroll inside it.
+                // Both cut edges fade while more waits beyond them (point 78), never a hard clip, as ChoiceDialog's.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                val scrollState = rememberScrollState()
                 Column(
-                    Modifier.verticalScroll(rememberScrollState()),
+                    Modifier
+                        .softTopEdge({ 0.dp }, { if (scrollState.canScrollBackward) 1f else 0f })
+                        .softBottomEdge({ 0.dp }, { if (scrollState.canScrollForward) 1f else 0f })
+                        .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -138,7 +146,12 @@ internal fun PollDialog(onSend: (String, List<String>) -> Unit, onDismiss: () ->
                         withFrameNanos { }
                         requester.requestFocus()
                     }
-                    AnimatedVisibility(options.size < Polls.MAX, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+                    AnimatedVisibility(
+                        options.size < Polls.MAX,
+                        enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
+                    ) {
                         QuietButton(onClick = {
                             haptics.tick()
                             options.add(TextFieldState())
@@ -237,7 +250,8 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
                         val r = CornerRadius(ShapeDefaults.Large.topStart.toPx(size, this))
                         drawRoundRect(track, cornerRadius = r)
                         val w = size.width * fill * grown.value
-                        if (w > 0f) drawRoundRect(accent.copy(alpha = if (chosen) 0.38f else 0.18f), size = Size(w, size.height), cornerRadius = r)
+                        // Light enough for the choice's words on it (point 78: 4.5:1 measured on the pictures).
+                        if (w > 0f) drawRoundRect(accent.copy(alpha = if (chosen) 0.28f else 0.14f), size = Size(w, size.height), cornerRadius = r)
                     }
                     .clickable {
                         haptics.tick()
@@ -253,7 +267,9 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
                     if (total > 0) Text(
                         "${(share * 100).toInt()}%",
                         style = MaterialTheme.typography.labelLarge,
-                        color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
+                        // Measured on one's own bubble (ThreadScreen.kt#fadedInk, point 59).
+                        // 0.8: the share sits on the choice's fill, where 0.7 fell to 4.37:1.
+                        color = fadedInk(androidx.compose.material3.LocalContentColor.current, 0.8f, LocalBubbleGround.current),
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
@@ -266,7 +282,7 @@ internal fun PollCard(poll: Polls.Poll, counts: Map<String, Int>, mine: List<Str
                 else -> "$total votes"
             },
             style = MaterialTheme.typography.labelMedium,
-            color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.7f),
+            color = fadedInk(androidx.compose.material3.LocalContentColor.current, 0.7f, LocalBubbleGround.current),
             modifier = Modifier.padding(top = 6.dp, start = 2.dp)
         )
     }

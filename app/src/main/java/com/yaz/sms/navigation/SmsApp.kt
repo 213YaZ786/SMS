@@ -77,8 +77,11 @@ import com.yaz.sms.feature.settings.SettingsScreen
 import com.yaz.sms.feature.thread.ThreadScreen
 import com.yaz.sms.ui.component.EmptyZone
 import com.yaz.sms.ui.component.LocalDockPadding
+import com.yaz.sms.ui.component.SIGN_CONTRAST
 import com.yaz.sms.ui.component.UpdatePrompt
+import com.yaz.sms.ui.component.readableOver
 import com.yaz.sms.ui.component.rememberHaptics
+import com.yaz.sms.ui.component.washedGround
 import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.LocalGlassBackdrop
 import com.yaz.sms.ui.glass.ElevationTokens
@@ -562,7 +565,15 @@ internal fun MovableAction(
                             customActions = listOf(move)
                         }
                 ) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    // The icon a sign on the accent wash: by its ratio against that wash over the ground, as FloatingPane
+                    // reads its words on the same wash (requests.md point 59). Opaque, primaryContainer keeps its own.
+                    val scheme = MaterialTheme.colorScheme
+                    val tint = when {
+                        look == null || backdrop == null -> scheme.onPrimaryContainer
+                        look.dark -> readableOver(washedGround(look.ground, look.accentTint), scheme.onSurface, scheme.onPrimaryContainer, SIGN_CONTRAST)
+                        else -> readableOver(washedGround(look.ground, look.accentTint), scheme.onPrimaryContainer, scheme.onSurface, SIGN_CONTRAST)
+                    }
+                    Icon(icon, contentDescription = null, tint = tint)
                 }
             }
         }

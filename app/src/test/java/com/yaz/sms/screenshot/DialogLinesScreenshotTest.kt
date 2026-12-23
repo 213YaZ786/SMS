@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.chat.EncryptionInfo
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.data.sms.Box as MessageBox
 import com.yaz.sms.data.sms.Message
 import com.yaz.sms.feature.compose.InviteCodeDialog
@@ -323,7 +324,11 @@ class DialogLinesScreenshotTest : ScreenshotBase() {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("src/test/screenshots/$name.png", roborazziOptions = edgeOptions)
+    private fun shot(name: String) {
+        val path = "src/test/screenshots/$name.png"
+        captureScreenRoboImage(path, roborazziOptions = edgeOptions)
+        checkScreen(path)
+    }
 
     // ScreenshotBase's pictures counter, for these pictures: a key per picture gives each its own saved state.
     private var edgePictures = 1000

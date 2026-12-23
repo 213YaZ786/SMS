@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build's copy of src/main/res/xml/shortcuts.xml (requests.md point 77), its applicationId .debug: a static
+     shortcut names its target package in full.
+     https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/shortcuts/res/xml/shortcuts.xml -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_message"
+        android:shortcutId="new_message"
+        android:shortcutLongLabel="@string/shortcut_new_message"
+        android:shortcutShortLabel="@string/shortcut_new_message">
+        <intent
+            android:action="android.intent.action.SENDTO"
+            android:data="smsto:"
+            android:targetClass="com.yaz.sms.MainActivity"
+            android:targetPackage="com.yaz.sms.debug" />
+    </shortcut>
+</shortcuts>

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,7 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
@@ -25,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.core.security.MediaCheck
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.feature.thread.Cluster
 import com.yaz.sms.feature.thread.Clusters
 import com.yaz.sms.feature.thread.Delivery
@@ -35,6 +41,8 @@ import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.glass.glassGround
 import com.yaz.sms.ui.glass.rememberGlassLook
 import com.yaz.sms.ui.theme.AppTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,8 +97,19 @@ class BubbleEdgeDraftScreenshotTest {
                 }
             }
             compose.waitForIdle()
+            // A time keeps 8 dp under it in its bubble, on the last line or on a row of its own (WithFooter's margin):
+            // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/Footer.kt#WithFooter
+            val bubbles = compose.onAllNodesWithTag("bubble", useUnmergedTree = true).fetchSemanticsNodes()
+            val times = compose.onAllNodesWithText("10:42", useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(bubbles.size, times.size)
+            val margin = with(compose.density) { 8.dp.roundToPx() }
+            bubbles.zip(times).forEachIndexed { index, (bubble, time) ->
+                val under = bubble.positionInRoot.y + bubble.size.height - (time.positionInRoot.y + time.size.height)
+                assertTrue("$screenshotName, bubble $index: $under px under the time, $margin wanted", under >= margin)
+            }
             val path = "src/test/screenshots/${screenshotName}${if (plain) "_plain" else ""}_${deviceName}_${if (darkMode) "dark" else "light"}.png"
             compose.onRoot().captureRoboImage(path, roborazziOptions = roborazziOptions)
+            checkScreen(path)
         }
     }
 
@@ -101,7 +120,7 @@ class BubbleEdgeDraftScreenshotTest {
             Modifier.fillMaxWidth(share).padding(top = cluster.top, bottom = cluster.bottom),
             contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            BubbleGlass(shape = Clusters.corners(cluster, mine), mine = mine, modifier = Modifier) {
+            BubbleGlass(shape = Clusters.corners(cluster, mine), mine = mine, modifier = Modifier.testTag("bubble")) {
                 MessageBody(
                     words = AnnotatedString(words), plain = words, blurred = false, poll = null,
                     visual = emptyList(), kinds = emptyList<MediaCheck.Kind?>(), held = true,
@@ -117,7 +136,8 @@ class BubbleEdgeDraftScreenshotTest {
     private fun Cases(fontScale: Float) {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-            Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Scrolls as the thread does, no bubble squeezed by the window's height.
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 40.dp, start = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Bubble("Ok", false, null)
                 Bubble("Ok", true, Delivery.Read)
                 Bubble("Supercalifragilisticexpialidocious et anticonstitutionnellement", false, null)

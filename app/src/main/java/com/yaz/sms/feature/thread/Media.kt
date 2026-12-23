@@ -205,7 +205,7 @@ private fun AttachmentRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
         Spacer(Modifier.width(8.dp))
         androidx.compose.foundation.layout.Column(Modifier.widthIn(max = 240.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.66f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = fadedInk(ink, 0.66f, LocalBubbleGround.current), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -456,7 +456,10 @@ internal fun VideoViewer(uri: Uri, onClose: () -> Unit, part: MmsPart? = null) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    // Muted, the film gives the sound's focus back, so music goes on; sound on, it takes it again (point 75).
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/ui/component/SafePlayer.kt#sound
+    // not ported: sound (the player kit's SafePlayer.sound, called here)
+    LaunchedEffect(player, muted) { SafePlayer.sound(player, !muted) }
     LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
     // A tap on the film hides Close, Save, Share, the player's controls and the system bars together (GlassVideo
     // follows LocalViewerChrome), the next brings them back: ReFra's and Glimpse's viewers, Google Photos.

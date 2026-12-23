@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols "edit", rounded, 24 px (Apache-2.0), 36 of the adaptive icon's 108, in its middle:
+     https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/edit/materialsymbolsrounded/edit_24px.xml -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.0375"
+        android:scaleY="0.0375"
+        android:translateX="36"
+        android:translateY="36">
+        <path
+            android:fillColor="@android:color/system_accent1_600"
+            android:pathData="M200,760L257,760L648,369L591,312L200,703L200,760ZM160,840Q143,840 131.5,828.5Q120,817 120,800L120,703Q120,687 126,672.5Q132,658 143,647L648,143Q660,132 674.5,126Q689,120 705,120Q721,120 736,126Q751,132 762,144L817,200Q829,211 834.5,226Q840,241 840,256Q840,272 834.5,286.5Q829,301 817,313L313,817Q302,828 287.5,834Q273,840 257,840L160,840ZM760,256L760,256L704,200L704,200L760,256ZM619,341L591,312L591,312L648,369L648,369L619,341Z" />
+    </group>
+</vector>

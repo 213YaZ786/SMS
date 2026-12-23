@@ -178,11 +178,12 @@ private fun Words(text: AnnotatedString, blurred: Boolean, top: Dp, onLayout: (C
     AnimatedContent(
         text,
         transitionSpec = {
-            fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+            (fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())) using
+                androidx.compose.animation.SizeTransform(sizeAnimationSpec = { _, _ -> motion.defaultSpatialSpec() })
         },
         label = "words"
     ) { shown ->
-        val blur by transition.animateDp(label = "blur") { if (it == androidx.compose.animation.EnterExitState.Visible) 0.dp else 6.dp }
+        val blur by transition.animateDp(transitionSpec = { motion.defaultEffectsSpec() }, label = "blur") { if (it == androidx.compose.animation.EnterExitState.Visible) 0.dp else 6.dp }
         Text(
             shown,
             style = MaterialTheme.typography.bodyLarge,

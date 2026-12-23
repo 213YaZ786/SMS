@@ -130,13 +130,14 @@ internal fun QuoteBlock(
                 // Who wrote it on two lines before the ellipsis, broken between words, as the conversation card's name
                 // (ConversationLine, point 54) and Element X's ReplyToReadyContent its text.
                 // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
-                Text(it, style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto), fontWeight = FontWeight.Bold, color = bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it, style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto), fontWeight = FontWeight.Bold, color = if (mine) fadedInk(ink, 0.7f, LocalBubbleGround.current?.let { com.yaz.sms.ui.component.washedGround(it, ink.copy(alpha = 0.08f)) }) else bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 // Cut on a whole grapheme (Signal's BreakIteratorCompat, core/common/Graphemes.kt).
                 quote.excerpt.takeWhole(300),
                 style = MaterialTheme.typography.bodyMedium,
-                color = ink.copy(alpha = 0.8f),
+                // Measured on one's own bubble, under this block's 0.08 of ink (ThreadScreen.kt#fadedInk, point 59).
+                color = fadedInk(ink, 0.8f, LocalBubbleGround.current?.let { com.yaz.sms.ui.component.washedGround(it, ink.copy(alpha = 0.08f)) }),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

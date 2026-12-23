@@ -32,6 +32,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.security.MediaCheck
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.feature.thread.BubbleGlass
 import com.yaz.sms.feature.thread.Cluster
 import com.yaz.sms.feature.thread.Clusters
@@ -115,10 +116,9 @@ class MessageMenuAlignDraftScreenshotTest {
                 compose.waitForIdle()
                 repeat(30) { compose.mainClock.advanceTimeByFrame() }
                 compose.waitForIdle()
-                captureScreenRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
+                val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+                captureScreenRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         } finally {
             if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
@@ -153,7 +153,14 @@ class MessageMenuAlignDraftScreenshotTest {
                 onMore = null, interactive = false, mine = line.mine
             )
         }
-        if (lifted) ZoneSurface(shape = shape, accent = line.mine, shadowElevation = com.yaz.sms.ui.glass.ElevationTokens.Level2, modifier = modifier, content = body)
+        if (lifted) ZoneSurface(shape = shape, accent = line.mine, shadowElevation = com.yaz.sms.ui.glass.ElevationTokens.Level2, modifier = modifier) {
+            // As ThreadScreen provides it for the lifted copy.
+            val glassLook = com.yaz.sms.ui.glass.LocalGlass.current!!
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.yaz.sms.feature.thread.LocalBubbleGround provides if (line.mine) com.yaz.sms.ui.component.washedGround(glassLook.ground, glassLook.accentTint) else null,
+                content = body
+            )
+        }
         else BubbleGlass(shape = shape, mine = line.mine, modifier = modifier, content = body)
     }
 

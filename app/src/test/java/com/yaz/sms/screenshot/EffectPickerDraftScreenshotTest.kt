@@ -27,6 +27,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.security.MediaCheck
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.feature.thread.Cluster
 import com.yaz.sms.feature.thread.Clusters
 import com.yaz.sms.feature.thread.Delivery
@@ -127,10 +128,9 @@ class EffectPickerDraftScreenshotTest {
             pick()
             repeat(30) { compose.mainClock.advanceTimeByFrame() }
             compose.waitForIdle()
-            captureScreenRoboImage(
-                "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+            captureScreenRoboImage(path, roborazziOptions = options)
+            checkScreen(path)
         }
     }
 

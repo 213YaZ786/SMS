@@ -54,7 +54,9 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -1046,13 +1048,22 @@ fun Composer(
                         }
                     }
                 )
-            }.then(if (laterReady) Modifier.semantics {
-                onLongClick("Send later") {
-                    haptics.firm()
-                    sendLater()
-                    true
+            }.then(
+                // Send is a finger gesture: a screen reader presses it through the semantics' own actions, named.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/semantics/SemanticsProperties.kt#onClick
+                if (micMode) Modifier else Modifier.semantics(mergeDescendants = true) {
+                    role = androidx.compose.ui.semantics.Role.Button
+                    onClick("Send") {
+                        send()
+                        true
+                    }
+                    if (laterReady) onLongClick("Send later") {
+                        haptics.firm()
+                        sendLater()
+                        true
+                    }
                 }
-            } else Modifier)) {
+            )) {
             // While recording, the lock waits above the mic; slid up to, it frees the hand.
             if (take != null && take?.locked == false) {
                 // Signal's lock_drop_target: a pill 40 x 64 dp, the lock at its top, a chevron up under it, both in the

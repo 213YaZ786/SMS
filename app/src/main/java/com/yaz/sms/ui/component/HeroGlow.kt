@@ -2,7 +2,6 @@ package com.yaz.sms.ui.component
 
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +52,11 @@ fun HeroGlow(photo: String?, height: Dp, color: Color? = null) {
         }
     }
     val show = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { show.animateTo(1f, tween(700)) }
+    // A fade in: the theme's MotionScheme slowEffectsSpec, no duration of ours.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: expressive (the app theme's own MotionScheme.expressive())
+    val slowEffectsSpec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
+    LaunchedEffect(Unit) { show.animateTo(1f, slowEffectsSpec) }
     val accent = color ?: MaterialTheme.colorScheme.primary
     // Faded out towards the bottom as a whole, so it melts into the page's
     // own light instead of ending on an edge.

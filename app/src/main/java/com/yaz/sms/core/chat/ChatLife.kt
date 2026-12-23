@@ -132,7 +132,7 @@ object ChatLife : Application.ActivityLifecycleCallbacks, KoinComponent {
     }
 
     /** Off screen: once what was sent has left and no call goes on, the engine stops. */
-    fun settle() = synchronized(this) {
+    fun settle(): Unit = synchronized(this) {
         if (shown > 0) return
         settling?.cancel()
         settling = scope.launch {

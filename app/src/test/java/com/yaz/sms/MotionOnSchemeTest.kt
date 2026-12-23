@@ -17,18 +17,33 @@ import org.junit.Test
  * scheme's six specs; AnimatedVisibility gives its enter and exit, AnimatedContent its transitionSpec with a
  * SizeTransform. A tween, spring or keyframes written by hand fails.
  * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation-core-lint/src/main/java/androidx/compose/animation/core/lint/ArcAnimationSpecTypeDetector.kt#ArcAnimationSpecTypeDetector
- * Voice.kt's dots stay on their infinite tween (a loop, which the scheme's finite specs cannot run): not read here.
+ * Point 78: every main source file is read, but the kits' (ui/component, ui/glass, ui/effects, ui/icon, ui/theme),
+ * which are Modules' files, checked and changed there. What stays off the scheme is named in [kept], with its reason.
  */
 class MotionOnSchemeTest {
 
-    private val files = listOf(
-        "navigation/SmsApp.kt",
-        "feature/conversations/ConversationsScreen.kt",
-        "feature/conversations/HomeParts.kt",
-        "feature/thread/Composer.kt",
-        "feature/thread/LinkPreviewView.kt",
-        "feature/thread/Media.kt"
-    ).map { File("src/main/java/com/yaz/sms", it) }
+    private val main = File("src/main/java/com/yaz/sms")
+
+    private val files = main.walkTopDown()
+        .filter { it.extension == "kt" && !it.relativeTo(main).invariantSeparatorsPath.startsWith("ui/") }
+        .sortedBy { it.path }.toList()
+
+    /** A call kept off the scheme: the file it is in ("*" any), a part of its name and arguments, and why. */
+    private val kept = listOf(
+        Triple("feature/thread/Voice.kt", "1200", "the dots' loop while a voice message is written out: the scheme's specs are finite"),
+        Triple("feature/thread/ThreadScreen.kt", "p.remaining()", "a countdown: the ring runs for the time left before sending"),
+        Triple("feature/thread/ThreadScreen.kt", "Effects.Effect.GENTLE", "a message effect's own timeline, its length is the effect"),
+        Triple("feature/thread/ConversationTools.kt", "Effects.Effect.GENTLE", "a message effect's own timeline, its length is the effect"),
+        Triple("feature/thread/BigEmojiView.kt", "1900", "a big emoji's own timeline, its length is the effect"),
+        Triple("feature/thread/BigEmojiView.kt", "900", "a big emoji's own timeline, its length is the effect"),
+        Triple("feature/conversations/ConversationsScreen.kt", "animateToMode(", "androidx's action mode's own durations (WindowDecorActionBar)"),
+        Triple("feature/conversations/ConversationsScreen.kt", "FADE_IN_DURATION_MS", "androidx's action mode's own durations (WindowDecorActionBar)"),
+        Triple("feature/conversations/ConversationsScreen.kt", "FADE_OUT_DURATION_MS", "androidx's action mode's own durations (WindowDecorActionBar)"),
+        Triple("feature/conversations/ConversationsScreen.kt", "toActionMode", "androidx's action mode's own durations (WindowDecorActionBar)"),
+        Triple("*", "animateScrollToItem(", "a list's scroll: LazyListState takes no spec"),
+        Triple("*", "animateScrollToBottom(", "a list's scroll, run by animateScrollToBottom's own spring"),
+        Triple("feature/thread/ThreadScreen.kt", "Spring.StiffnessMediumLow", "a list's scroll to the newest message: not a composable, no theme to read there")
+    )
 
     private val call = Regex(
         "\\b(animate[A-Z]\\w*|Crossfade|AnimatedContent|AnimatedVisibility|SizeTransform|fadeIn|fadeOut|scaleIn|scaleOut|" +
@@ -102,7 +117,7 @@ class MotionOnSchemeTest {
     }
 
     /** Each animation call of [source] left off the theme's scheme, as "line: name(arguments)". */
-    private fun offScheme(source: String): List<String> {
+    private fun offScheme(source: String, file: String = ""): List<String> {
         val text = code(source)
         return call.findAll(text).mapNotNull { m ->
             val name = m.groupValues[1]
@@ -119,7 +134,8 @@ class MotionOnSchemeTest {
                 "AnimatedContent" -> "transitionSpec" in args && "SizeTransform" in args
                 else -> schemeSpec.containsMatchIn(args)
             }
-            if (fine) null else "${text.substring(0, m.range.first).count { it == '\n' } + 1}: $name(${args.trim().take(80)})"
+            if (fine || kept.any { (of, part, _) -> (of == "*" || of == file) && part in "$name($args)" }) null
+            else "${text.substring(0, m.range.first).count { it == '\n' } + 1}: $name(${args.trim().take(80)})"
         }.toList()
     }
 
@@ -157,11 +173,16 @@ class MotionOnSchemeTest {
     }
 
     @Test
+    // theNamedScreensMoveOnTheScheme with its files widened to the whole source, as a lint detector visits every file.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation-core-lint/src/main/java/androidx/compose/animation/core/lint/ArcAnimationSpecTypeDetector.kt#ArcAnimationSpecTypeDetector
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/test/java/com/yaz/sms/MotionOnSchemeTest.kt#theNamedScreensMoveOnTheScheme
+    // not ported: ArcAnimationSpecTypeDetector (the check above reads calls; platform: unit test, not lint)
     fun theNamedScreensMoveOnTheScheme() {
-        files.forEach { file ->
-            assertTrue("$file is read", file.isFile)
-            val off = offScheme(file.readText())
-            assertTrue("${file.name}, off the theme's MotionScheme:\n" + off.joinToString("\n"), off.isEmpty())
+        assertTrue("the sources are read", files.size > 50)
+        val off = files.flatMap { file ->
+            val name = file.relativeTo(main).invariantSeparatorsPath
+            offScheme(file.readText(), name).map { "$name:$it" }
         }
+        assertTrue("off the theme's MotionScheme:\n" + off.joinToString("\n"), off.isEmpty())
     }
 }

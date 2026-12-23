@@ -73,6 +73,11 @@
     <permission
         android:name="${applicationId}.permission.SAVED"
         android:protectionLevel="signature" />
+    <!-- Who has the encrypted chat, and an encrypted call asked for, for the Dialer app: apps signed with the same key
+         only (requests.md points 71 and 72). -->
+    <permission
+        android:name="${applicationId}.permission.CHAT"
+        android:protectionLevel="signature" />
 
     <!-- Dialer, when installed, shows the calls with a number. -->
     <queries>
@@ -154,6 +159,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The launcher shortcut "New message" (requests.md point 77). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <intent-filter>
                 <!-- A chat invite link (also what the camera reads from a code): asked first, never joined unasked. -->
                 <action android:name="android.intent.action.VIEW" />
@@ -206,6 +215,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- The Dialer app's encrypted call with a number: only apps signed with the same key (requests.md point 72).
+             No screen of its own but the permission asks. -->
+        <activity
+            android:name=".core.call.EncryptedCallActivity"
+            android:exported="true"
+            android:permission="${applicationId}.permission.CHAT"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.yaz.sms.action.ENCRYPTED_CALL" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="smsto" />
             </intent-filter>
         </activity>
 
@@ -348,6 +373,12 @@
             android:authorities="${applicationId}.saved"
             android:exported="true"
             android:permission="${applicationId}.permission.SAVED" />
+        <!-- The Dialer app asks which numbers have the encrypted chat (the permission checked inside call()). -->
+        <provider
+            android:name=".core.chat.ChatDoor"
+            android:authorities="${applicationId}.chat"
+            android:exported="true"
+            android:permission="${applicationId}.permission.CHAT" />
         <!-- Pictures from outside decoded in a process of their own,
              with no permission, no files and no network. -->
         <service

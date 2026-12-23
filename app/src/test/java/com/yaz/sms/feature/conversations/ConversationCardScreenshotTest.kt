@@ -61,7 +61,8 @@ class ConversationCardScreenshotTest : ScreenshotBase() {
     @Test
     fun cards() = capture("list_cards") {
         Column(
-            Modifier.fillMaxWidth().padding(8.dp),
+            // The list's own page gutter, as ConversationsScreen lays it.
+            Modifier.fillMaxWidth().padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // A one line message, read.

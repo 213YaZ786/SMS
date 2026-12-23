@@ -40,6 +40,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.sms.core.sms.SwipeAction
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.data.sms.Conversation
 import com.yaz.sms.feature.conversations.ConversationLine
 import com.yaz.sms.feature.conversations.LINE_WIDTH
@@ -113,10 +114,9 @@ class ListHoldDraftScreenshotTest {
             hold()
             repeat(30) { compose.mainClock.advanceTimeByFrame() }
             compose.waitForIdle()
-            captureScreenRoboImage(
-                "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+            captureScreenRoboImage(path, roborazziOptions = options)
+            checkScreen(path)
         }
     }
 
@@ -179,7 +179,7 @@ class ListHoldDraftScreenshotTest {
         var holding by remember { mutableStateOf<Pair<Conversation, Rect>?>(null) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = LINE_WIDTH).fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.widthIn(max = LINE_WIDTH).fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = com.yaz.sms.ui.component.PageGutter, vertical = 8.dp),
                 verticalArrangement = if (bottom) Arrangement.Bottom else Arrangement.Top
             ) {
                 shown.forEach { (c, name) ->

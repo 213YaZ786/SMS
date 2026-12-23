@@ -76,6 +76,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import com.yaz.sms.feature.main.WelcomeContent
+import com.yaz.sms.ui.checkScreen
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -208,10 +209,9 @@ class GuideDraftScreenshotTest {
                 themed(night) { WelcomeContent(tiles, reopened = false, onStart = {}) }
                 compose.waitForIdle()
                 compose.mainClock.advanceTimeBy(500)
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/guide_draft_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
+                val path = "src/test/screenshots/guide_draft_${device}_${if (night) "dark" else "light"}.png"
+                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         compose.mainClock.autoAdvance = true
     }
@@ -227,10 +227,9 @@ class GuideDraftScreenshotTest {
             themed(night, plain = true) { WelcomeContent(tiles, reopened = false, onStart = {}) }
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(500)
-            compose.onRoot().captureRoboImage(
-                "src/test/screenshots/guide_draft_plain_phone_${if (night) "dark" else "light"}.png",
-                roborazziOptions = options
-            )
+            val path = "src/test/screenshots/guide_draft_plain_phone_${if (night) "dark" else "light"}.png"
+            compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+            checkScreen(path)
         }
         compose.mainClock.autoAdvance = true
     }

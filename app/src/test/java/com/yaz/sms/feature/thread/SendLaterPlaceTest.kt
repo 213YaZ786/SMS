@@ -194,7 +194,7 @@ class SendLaterPlaceTest {
         showThread(draft = "On arrive dans dix minutes")
         assertAtLeastMinimum(tap("Send later"), "Send later")
         assertWithinTheField("Send later")
-        assertAtLeastMinimum(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyDescendant(hasContentDescription("Send")), "Send")
+        assertAtLeastMinimum(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasContentDescription("Send"), "Send")
         assertAtLeastMinimum(tap("Add a photo, a file or a contact"), "+")
     }
 

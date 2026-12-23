@@ -30,6 +30,15 @@ class PhoneBook(private val context: Context, private val scope: CoroutineScope)
     private val _entries = MutableStateFlow<List<PhoneEntry>>(emptyList())
     val entries: StateFlow<List<PhoneEntry>> = _entries.asStateFlow()
 
+    /**
+     * False until the first read is back, so a screen says "no contacts" only once it knows; true at once without the
+     * permission, nothing being read then. LineageOS Dialer's ContactsFragment shows its empty view only in
+     * onLoadFinished, when the cursor is back and empty (Apache-2.0, The Android Open Source Project):
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-22.2/java/com/android/dialer/contactsfragment/ContactsFragment.java#onLoadFinished
+     */
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     private var watching = false
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -39,14 +48,20 @@ class PhoneBook(private val context: Context, private val scope: CoroutineScope)
     fun canRead(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    /** Loads, and from then on follows the contacts. Does nothing without the permission. */
+    /** Loads, and from then on follows the contacts. Without the permission it reads nothing and says it is done. */
     fun refresh() {
-        if (!canRead()) return
+        if (!canRead()) {
+            _loaded.value = true
+            return
+        }
         if (!watching) {
             context.contentResolver.registerContentObserver(Phone.CONTENT_URI, true, observer)
             watching = true
         }
-        scope.launch { _entries.value = withContext(Dispatchers.IO) { load() } }
+        scope.launch {
+            _entries.value = withContext(Dispatchers.IO) { load() }
+            _loaded.value = true
+        }
     }
 
     private fun load(): List<PhoneEntry> = runCatching {

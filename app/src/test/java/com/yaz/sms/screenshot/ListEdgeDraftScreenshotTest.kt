@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.yaz.sms.core.sms.SwipeAction
+import com.yaz.sms.ui.checkScreen
 import com.yaz.sms.data.sms.Conversation
 import com.yaz.sms.feature.conversations.ConversationLine
 import com.yaz.sms.feature.conversations.LINE_WIDTH
@@ -86,10 +87,9 @@ class ListEdgeDraftScreenshotTest {
                     }
                 }
                 compose.waitForIdle()
-                compose.onRoot().captureRoboImage(
-                    "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png",
-                    roborazziOptions = options
-                )
+                val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         }
     }
@@ -117,7 +117,7 @@ class ListEdgeDraftScreenshotTest {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
             Column(
-                Modifier.fillMaxSize().padding(top = 56.dp, start = 8.dp, end = 8.dp),
+                Modifier.fillMaxSize().padding(top = 56.dp, start = com.yaz.sms.ui.component.PageGutter, end = com.yaz.sms.ui.component.PageGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {

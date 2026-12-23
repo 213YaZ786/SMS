@@ -107,4 +107,6 @@ display after Flutter's platform views (BSD-3-Clause). Doodles background: Mater
 played by Lottie (Airbnb), Apache License 2.0. Links are checked before they open, after
 [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0); the tracking rules are
 [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the
-[Public Suffix List](https://publicsuffix.org) (MPL-2.0).
+[Public Suffix List](https://publicsuffix.org) (MPL-2.0). The video player ports
+[DoubleTapPlayerView](https://github.com/vkay94/DoubleTapPlayerView) (MIT, the player's double tap) and
+[mpv-android](https://github.com/mpv-android/mpv-android) (MIT, the player's brightness and volume drags).

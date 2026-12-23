@@ -45,7 +45,14 @@ fun MentionLine(
     styles: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberHaptics()
-    AnimatedVisibility(visible = names.isNotEmpty() || styles != null, modifier = Modifier.fillMaxWidth()) {
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    val motion = androidx.compose.material3.MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = names.isNotEmpty() || styles != null,
+        modifier = Modifier.fillMaxWidth(),
+        enter = androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()) + androidx.compose.animation.expandVertically(motion.defaultSpatialSpec()),
+        exit = androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()) + androidx.compose.animation.shrinkVertically(motion.defaultSpatialSpec())
+    ) {
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
             // Centred on the whole row (the user, 2026-10-28).
             FlowRow(
