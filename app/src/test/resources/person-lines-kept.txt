@@ -1,0 +1,3 @@
+# A person's face kept off the kit's ListCapsule: file | part of the call | why | source (https) or "the user, YYYY-MM-DD".
+# A line that matches nothing fails the test (PersonOnCapsuleTest).
+feature/conversations/Peek.kt | ContactAvatar(title, photo, 36.dp | the header of one conversation's glance, over its messages in the same zone, not a line of a list | https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/Peek.kt#Peek

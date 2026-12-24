@@ -2,6 +2,11 @@
 word | bubble_edge | Supercalifragilisticexpialidocious | the test's own word, longer than a bubble's line: it can only break inside
 cut | bubble_edge | 10:42 | the draft's last bubble runs past the bottom of the phone, which scrolls
 cut | names_whole_edge_font200 | AMAZON | a card's name is one line at most (point 54), the whole name on the conversation
+cut | list_edge_font200_draft | العشاء محجوز | a preview's second line: Android lays the ellipsis of a right to left line 7 dp past the line's end
+ground | person_ | no text, no role | the person's own light over the ground at the page's top (the kit's HeroGlow)
+ground | thread | no text, no role | the person's own light over the ground at the conversation's top (the kit's HeroGlow)
+ground | bubble_ | no text, no role | the person's own light over the ground at the conversation's top (the kit's HeroGlow)
+ground | composer_ | no text, no role | the person's own light at the conversation's top (the kit's HeroGlow), the veil or the photo of its own background
 cut | person_group_chat_edge_font200 | Marie-Christine | the group's header name is two lines at most, the whole names in the members below
 cut | composer_words_chat_edge | On arrive dans dix minutes | the composer field scrolls its words past its height
 cut | composer_styles_chat_edge | On arrive dans dix minutes | the composer field scrolls its words past its height

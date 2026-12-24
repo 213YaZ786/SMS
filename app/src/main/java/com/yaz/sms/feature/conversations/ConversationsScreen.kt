@@ -8,15 +8,15 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,7 +76,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.Hyphens
 import com.yaz.sms.feature.compose.shownNumber
 import com.yaz.sms.core.dial.NumberActions
 import com.yaz.sms.core.dial.Numbers
@@ -121,7 +120,9 @@ import com.yaz.sms.ui.component.PillMenu
 import com.yaz.sms.ui.component.PillMotion
 import com.yaz.sms.ui.component.SearchPill
 import com.yaz.sms.ui.component.ZoneAlertDialog
-import com.yaz.sms.ui.component.ZoneSurface
+import com.yaz.sms.ui.component.ItemLeadingAvatarSize
+import com.yaz.sms.ui.component.ListCapsule
+import com.yaz.sms.ui.component.WholeText
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.component.rememberPillMenu
 import com.yaz.sms.ui.icon.AppIcons
@@ -1692,7 +1693,6 @@ private fun AppBarWithSearch(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ConversationLine(
     c: Conversation,
@@ -1837,91 +1837,77 @@ internal fun ConversationLine(
                 Text(label, style = MaterialTheme.typography.labelLarge, color = tint)
             }
         }
-        // The list card of every app: Material 3's extraLarge corner (ShapeTokens.CornerExtraLarge, 28 dp,
-        // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ShapeTokens.kt).
-        val shape = MaterialTheme.shapes.extraLarge
-        ZoneSurface(
-            shape = shape,
+        // The capsule of every app's lists (the kit's ListCapsule): the face, then the words on all the width left, the
+        // name (or the number) and the time (or the Trash's note), under them the last message and the unread count, as
+        // Dialer's recents and Signal's conversation list item (conversation_list_item_view.xml). The lock and the pin
+        // sit on the face's bottom corners; the row stays centred in a grid cell made taller by a neighbour's thumbnail.
+        ListCapsule(
             accent = open,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = sink
                 scaleY = sink
                 translationX = pull.value
-            }.clip(shape).combinedClickable(
-                interactionSource = press,
-                indication = null,
-                onClickLabel = "Open",
-                onLongClickLabel = if (onHold != null) "Actions" else "Glance",
-                onClick = {
-                    haptics.tick()
-                    onOpen()
-                },
-                onLongClick = {
-                    haptics.firm()
-                    if (onHold != null) onHold(bounds) else onPeek()
-                }
-            )
-        ) {
-            // The row of Dialer's recents (RecentsScreen.kt CallLine, after AOSP Dialer's call log entry) and of
-            // Signal's conversation list item (conversation_list_item_view.xml, avatar at the start, the name with
-            // the date pinned at the end of the same line, the snippet under it and the unread count at its end):
-            // the face, then a column that takes all the width left. First line the name (or the number) and the
-            // time (or the Trash's note), second line the last message and the unread count. The lock and the
-            // pin sit on the face's bottom corners.
-            // The face is centred on the name and message block (Google Messages and iOS Messages centre the
-            // avatar on the two lines; Signal anchors it to the name's top, the user asked for centred), the whole
-            // row centred in a grid cell made taller by a neighbour's thumbnail.
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
-                Box(Modifier.padding(start = 6.dp)) {
+            },
+            interactionSource = press,
+            indication = null,
+            onClickLabel = "Open",
+            onLongClickLabel = if (onHold != null) "Actions" else "Glance",
+            onClick = {
+                haptics.tick()
+                onOpen()
+            },
+            onLongClick = {
+                haptics.firm()
+                if (onHold != null) onHold(bounds) else onPeek()
+            },
+            face = {
+                Box {
                     // Taken in the multi select: the check stands where the face was.
                     if (selected == true) Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(CARD_FACE).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        modifier = Modifier.size(ItemLeadingAvatarSize).background(MaterialTheme.colorScheme.primary, CircleShape)
                     ) {
                         Icon(AppIcons.Done, contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimary)
                     }
-                    else FaceAvatar(name?.takeIf { it.isNotBlank() }, photo, look, members, CARD_FACE)
+                    else FaceAvatar(name?.takeIf { it.isNotBlank() }, photo, look, members, ItemLeadingAvatarSize)
                     if (encrypted) FaceMark(AppIcons.Lock, "End-to-end encrypted", Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 2.dp))
                     if (pinned) FaceMark(AppIcons.PushPin, "Pinned", Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp))
                 }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    // The name takes what the time leaves and is cut with an ellipsis; the time is never cut and
-                    // never wraps. The time is centred on the name's line (Signal's conversation_list_item_view.xml:
-                    // conversation_list_item_date constrained top and bottom to the name,
-                    // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/res/layout/conversation_list_item_view.xml).
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // The name, then the bell right after it (AOSP Messaging's mNotificationBellView, shown for a
-                        // conversation whose notifications are off, ConversationListItemView.java,
-                        // https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/ui/conversationlist/ConversationListItemView.java).
-                        // The bell is measured first, so a long name is cut before it, never the bell.
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title,
-                            // The name starts at the face's side whatever its script (Dialer's CallLine, Compose's
-                            // TextDirection): an Arabic name in a left-to-right app would end up against the time.
-                            // A name is never cut before its second line (Suite U1, requests.md point 37): two lines, a
-                            // word wider than the line broken at a syllable with a hyphen, then the ellipsis.
-                            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
-                            // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                textDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr,
-                                hyphens = Hyphens.Auto
-                            ),
-                            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = if (name.isNullOrBlank()) 1 else 2,
-                            // A number is cut in its middle, so its last digits, the ones that tell it apart, stay
-                            // (Compose's TextOverflow.MiddleEllipsis, single line).
-                            overflow = if (name.isNullOrBlank()) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (silenced) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(AppIcons.NotificationsOff, contentDescription = "Silenced", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        }
-                        }
-                        Spacer(Modifier.width(8.dp))
+            }
+        ) {
+            // First line as Dialer's CallLine: the name whole on the lines it needs, a number too, never cut; the time
+            // at the end of the name's line while both fit, else under it, at the card's end either way.
+            // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/recents/RecentsScreen.kt#CallLine
+            // not ported: CallLine's menu, dialogs, callBack, CallButton (platform: a conversation has no call log entry)
+            // The two are centred on the line (Signal's date, constrained top and bottom to the name): aligned by their
+            // baselines the line is laid taller than the intrinsic height the grid gives the card (CardRow), and the last
+            // message loses its second line; Dialer's cards have a least height there.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                // The name, then the bell right after it (AOSP Messaging's mNotificationBellView, shown for a
+                // conversation whose notifications are off, ConversationListItemView.java,
+                // https://android.googlesource.com/platform/packages/apps/Messaging/+/refs/heads/main/src/com/android/messaging/ui/conversationlist/ConversationListItemView.java).
+                // The bell is measured first, so a long name wraps before it. Its least width is its one line width
+                // (IntrinsicSize.Max), so the height a grid row asks and the layout agree.
+                Row(Modifier.width(IntrinsicSize.Max), verticalAlignment = Alignment.CenterVertically) {
+                    WholeText(
+                        title,
+                        // The name starts at the face's side whatever its script (Dialer's CallLine, Compose's
+                        // TextDirection): an Arabic name in a left-to-right app would end up against the time.
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr,
+                            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (silenced) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(AppIcons.NotificationsOff, contentDescription = "Silenced", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+                // The weighted end item: the time reports its one line width as its least, so it is never squeezed.
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.width(IntrinsicSize.Max), verticalAlignment = Alignment.CenterVertically) {
                         // The user's own newest message: its tick (or the error mark) before the time, the icons and
                         // tints of the thread's MessageFooter; the words are for TalkBack.
                         if (delivery != null) {
@@ -1934,7 +1920,7 @@ internal fun ConversationLine(
                                 },
                                 contentDescription = delivery.word,
                                 tint = when (delivery) {
-                                    Delivery.Failed -> MaterialTheme.colorScheme.error
+                                    Delivery.Failed -> com.yaz.sms.ui.glass.LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error
                                     Delivery.Read -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
@@ -1950,35 +1936,34 @@ internal fun ConversationLine(
                             softWrap = false
                         )
                     }
-                    // The last message straight in the card; its end stops before the unread count, which sits at
-                    // the end of the message's first line, right under the time (Signal's
-                    // conversation_list_item_view.xml: conversation_list_item_status_container at the parent's end,
-                    // below the date, level with the summary's first line,
-                    // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/res/layout/conversation_list_item_view.xml).
-                    // The rule: the count and the message block are both aligned by their first baseline
-                    // (alignByBaseline; the block hands its baseline up through FirstLine), so the two meet whatever
-                    // the font size or script. A subject above the text keeps the rule: the count meets the subject's
-                    // line; under a picture or a card, the first line of the words.
-                    Row {
-                        if (found != null) Text(
-                            remember(found, target) { foundSnippet(found, target) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).alignByBaseline().heightIn(min = 20.dp)
-                        ) else LastMessageBubble(
-                            c, unread, who = if (c.fromMe) "you" else title, hold = holdMedia,
-                            time = note ?: timeLabel(context, c.date),
-                            modifier = Modifier.weight(1f).alignByBaseline()
-                        )
-                        if (unread) {
-                            Spacer(Modifier.width(8.dp))
-                            UnreadBadge(c.unread, Modifier.alignByBaseline())
-                        }
-                    }
                 }
             }
+            // The last message straight in the card; its end stops before the unread count, which sits at
+            // the end of the message's first line, right under the time (Signal's
+            // conversation_list_item_view.xml: conversation_list_item_status_container at the parent's end,
+            // below the date, level with the summary's first line,
+            // https://github.com/signalapp/Signal-Android/blob/main/app/src/main/res/layout/conversation_list_item_view.xml).
+            // The rule: the count and the message block are both aligned by their first baseline
+            // (alignByBaseline; the block hands its baseline up through FirstLine), so the two meet whatever
+            // the font size or script. A subject above the text keeps the rule: the count meets the subject's
+            // line; under a picture or a card, the first line of the words.
+            Row {
+                if (found != null) Text(
+                    remember(found, target) { foundSnippet(found, target) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).alignByBaseline().heightIn(min = 20.dp)
+                ) else LastMessageBubble(
+                    c, unread, who = if (c.fromMe) "you" else title, hold = holdMedia,
+                    time = note ?: timeLabel(context, c.date),
+                    modifier = Modifier.weight(1f).alignByBaseline()
+                )
+                if (unread) {
+                    Spacer(Modifier.width(8.dp))
+                    UnreadBadge(c.unread, Modifier.alignByBaseline())
+                }
             }
         }
     }
@@ -1997,9 +1982,6 @@ internal fun FaceMark(icon: androidx.compose.ui.graphics.vector.ImageVector, des
         Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
     }
 }
-
-/** The face of a person card. */
-private val CARD_FACE = 48.dp
 
 /**
  * The text of a conversation's title: its name, else the number as formatted, else "Unknown". A blank name counts
@@ -2152,7 +2134,7 @@ private fun LastMessageBubble(c: Conversation, unread: Boolean, who: String, hol
         else -> androidx.compose.ui.text.AnnotatedString(words)
     }
     val ink = when {
-        c.failed -> MaterialTheme.colorScheme.error
+        c.failed -> com.yaz.sms.ui.glass.LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error
         unread -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }

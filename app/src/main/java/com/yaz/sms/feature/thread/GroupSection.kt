@@ -25,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,12 +63,13 @@ import androidx.compose.ui.platform.LocalDensity
 import com.yaz.sms.core.dial.NumberActions
 import com.yaz.sms.ui.component.HoldAction
 import com.yaz.sms.ui.component.HoldMenu
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.ui.component.ContactAvatar
+import com.yaz.sms.ui.component.ItemLeadingAvatarSize
+import com.yaz.sms.ui.component.ListCapsule
+import com.yaz.sms.ui.component.WholeText
 import com.yaz.sms.ui.component.ZoneAlertDialog
-import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
 import com.yaz.sms.ui.icon.AppIcons
 
@@ -306,43 +306,33 @@ fun MemberLine(member: GroupMember, number: String, onRemove: (() -> Unit)?) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MemberBody(member: GroupMember, number: String, onHold: (() -> Unit)?, onRemove: (() -> Unit)?, onClick: (() -> Unit)? = null) {
-    ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-                .then(
-                    if (onClick == null && onHold == null) Modifier
-                    else Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onHold, onLongClickLabel = if (onHold != null) "More options" else null)
-                )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            ContactAvatar(member.name, member.photo, 40.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                // The name never cut before its second line (Suite U1, requests.md point 37), a word wider than the line
-                // hyphenated; a name that is the number and the number shown left to right (shownName, shownNumber, LineageOS
-                // Dialer's ContactGridManager), Copy number keeps the bare one.
-                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
-                // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
-                // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
-                Text(
-                    com.yaz.sms.feature.compose.shownName(member.name),
-                    style = MaterialTheme.typography.titleSmall.copy(hyphens = androidx.compose.ui.text.style.Hyphens.Auto),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (number.isNotBlank() && number != member.name) {
-                    Text(com.yaz.sms.feature.compose.shownNumber(number), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // The capsule of every app's lists (the kit's ListCapsule), the name whole on the lines it needs.
+    ListCapsule(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick ?: onHold?.let { {} },
+        onLongClick = onHold,
+        onLongClickLabel = if (onHold != null) "More options" else null,
+        face = { ContactAvatar(member.name, member.photo, ItemLeadingAvatarSize) },
+        // Material's minimum interactive size (48 dp) inside the clickable, round as IconButton clips it, the icon at its
+        // 24 dp (RoundIcon's way, ConversationTools.kt).
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+        end = onRemove?.let {
+            {
+                Box(
+                    Modifier.clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = onRemove).minimumInteractiveComponentSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = DefaultIconSizeModifier)
                 }
             }
-            // Material's minimum interactive size (48 dp) inside the clickable, round as IconButton clips it, the icon at its
-            // 24 dp (RoundIcon's way, ConversationTools.kt).
-            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
-            if (onRemove != null) Box(
-                Modifier.clip(CircleShape).combinedClickable(onClickLabel = "Remove ${member.name}", onClick = onRemove).minimumInteractiveComponentSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(AppIcons.PersonRemove, contentDescription = "Remove ${member.name}", tint = MaterialTheme.colorScheme.error, modifier = DefaultIconSizeModifier)
-            }
+        }
+    ) {
+        // A name that is the number and the number shown left to right (shownName, shownNumber, LineageOS Dialer's
+        // ContactGridManager), Copy number keeps the bare one.
+        // https://github.com/LineageOS/android_packages_apps_Dialer/blob/lineage-22.2/java/com/android/incallui/contactgrid/ContactGridManager.java#updateDeviceNumberRow
+        WholeText(com.yaz.sms.feature.compose.shownName(member.name), style = MaterialTheme.typography.titleMedium)
+        if (number.isNotBlank() && number != member.name) {
+            Text(com.yaz.sms.feature.compose.shownNumber(number), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

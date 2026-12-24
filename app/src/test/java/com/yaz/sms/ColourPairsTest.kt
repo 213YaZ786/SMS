@@ -16,7 +16,12 @@ import com.yaz.sms.ui.component.groundSide
 import com.yaz.sms.ui.component.readableOn
 import com.yaz.sms.ui.component.readableOver
 import com.yaz.sms.ui.component.washedGround
+import androidx.compose.ui.graphics.toArgb
+import com.yaz.sms.ui.glass.ContrastColorUtil
 import com.yaz.sms.ui.glass.GlassLook
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import com.yaz.sms.ui.glass.glassLookOf
 import com.yaz.sms.ui.theme.AppDarkColors
 import com.yaz.sms.ui.theme.AppLightColors
@@ -32,6 +37,8 @@ import org.junit.Test
  * not ported: oldAccentTint (point 59)
  * not ported: dialpadSignMonochromeNightBefore, dialpadSignLightSeedNightBefore (point 59)
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class, sdk = [36])
 class ColourPairsTest {
 
     /** One pairing: where, the bar, the composite under it, the colour drawn now and the one drawn before the point. */
@@ -63,18 +70,24 @@ class ColourPairsTest {
             val other = if (dark) s.onPrimaryContainer else s.onSurface
             list += Pairing("Compose button sign", SIGN_CONTRAST, under, readableOver(under, today, other, SIGN_CONTRAST), s.onPrimaryContainer)
         }
-        // ZoneSurface(accent = true): the zone's text by readableOn over the accent wash.
+        // ZoneSurface(accent = true): the zone's text over the accent wash, chosen where the ground's halos read worst
+        // (haloGround), then held to its ratio on the bare ground; the kit's InksOnGroundTest reads it on every halo.
         run {
             val under = washedGround(ground, look.accentTint)
-            val ink = readableOn(under, s.onSurface, s.onPrimaryContainer)
+            val halo = washedGround(look.haloGround!!, look.accentTint)
+            val words = if (dark) s.onSurface else groundSide(s.onSurface, s.onPrimaryContainer, true)
+            val ink = Color(ContrastColorUtil.ensureTextContrast(words.toArgb(), halo.toArgb(), dark))
             list += Pairing("ZoneSurface accent text", LABEL_CONTRAST, under, ink, ink)
         }
         // FloatingPane.kt accent: the pane's text on the accent wash.
         run {
             val under = washedGround(ground, look.accentTint)
             val today = if (!dark) s.onPrimaryContainer else s.onSurface
-            val other = if (!dark) s.onSurface else s.onPrimaryContainer
-            list += Pairing("FloatingPane accent text", LABEL_CONTRAST, under, readableOver(under, today, other, LABEL_CONTRAST), today)
+            // The ink is chosen where the ground's halos read worst (haloGround), then held to its ratio on the bare ground.
+            val halo = washedGround(look.haloGround!!, look.accentTint)
+            val words = if (dark) s.onSurface else groundSide(s.onSurface, s.onPrimaryContainer, true)
+            val ink = Color(ContrastColorUtil.ensureTextContrast(words.toArgb(), halo.toArgb(), dark))
+            list += Pairing("FloatingPane accent text", LABEL_CONTRAST, under, ink, today)
         }
         // BoldButtons.kt BoldButton(filled): the floating tint, then the wash, the label.
         run {
@@ -138,12 +151,21 @@ class ColourPairsTest {
         assertTrue("the fault is seen", seen.isNotEmpty())
     }
 
-    /** On the app's baseline palette one's own bubble keeps the colour it drew before. */
+    /**
+     * On the app's baseline palette one's own bubble keeps the colour it drew before, but where that one does not reach
+     * a label's 4.5:1 over the ground's halo (the change is then the fix), as Dialer's test reads it.
+     * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/test/java/com/yaz/dialer/screenshot/ColourPairsTest.kt#baselineKeepsEveryColour
+     */
     @Test
     fun baselineKeepsEveryColour() {
         for (s in listOf(AppLightColors, AppDarkColors)) {
             val look = glassLookOf(s, quiet = true)
-            assertEquals(if (look.dark) s.onSurface else s.onPrimaryContainer, ownBubbleInk(look, s))
+            val p = pairs(s).first { it.site == "Own bubble words" }
+            assertEquals(if (look.dark) s.onSurface else s.onPrimaryContainer, p.before)
+            if (p.before == p.after) continue
+            val before = ratio(p.before, p.under)
+            assertTrue("${p.site} moved on the baseline while it held %.2f".format(before), before < LABEL_CONTRAST)
+            println("Moved on the baseline (dark = ${look.dark}): ${p.site} %.2f -> %.2f".format(before, ratio(p.after, p.under)))
         }
     }
 

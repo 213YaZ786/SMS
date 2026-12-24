@@ -58,6 +58,7 @@ import com.yaz.sms.ui.component.PersonBadge
 import com.yaz.sms.ui.component.PersonHeader
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
+import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.icon.AppIcons
 
 /**
@@ -288,7 +289,7 @@ fun PersonPage(
                                 Text(
                                     "Members",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
                                 )
                                 groupTools.members.forEach { member ->
@@ -309,7 +310,7 @@ fun PersonPage(
                         item(key = "head/$kind") {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 6.dp)) {
                                 // The kind's name alone, no count (Suite U10, requests.md point 37).
-                                Text(kind.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                                Text(kind.label, style = MaterialTheme.typography.titleSmall, color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = 6.dp))
                                 if (these.size > (if (kind == Kind.PICTURES) 6 else 3)) QuietButton(onClick = {
                                     seeAll = kind
                                     showAll = true

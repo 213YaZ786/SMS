@@ -65,6 +65,7 @@ import com.yaz.sms.ui.component.PageGutter
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.navigationBarBottom
 import com.yaz.sms.ui.component.rememberHaptics
+import com.yaz.sms.ui.glass.LocalGlass
 import com.yaz.sms.ui.icon.AppIcons
 import java.time.Instant
 import java.time.ZoneId
@@ -244,7 +245,8 @@ private fun StarredBody(m: Message, name: String, onOpen: () -> Unit, onHold: ()
                 Text(
                     shownName(name),
                     style = MaterialTheme.typography.titleSmall.copy(hyphens = Hyphens.Auto),
-                    color = MaterialTheme.colorScheme.primary,
+                    // The card is clear glass: the ground's halos show through it, so the name takes the headings' ink.
+                    color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

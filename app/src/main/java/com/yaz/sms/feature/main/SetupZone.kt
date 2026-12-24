@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.sms.ui.component.AUTOMATED_RESULT_THRESHOLD_MILLIS
 import com.yaz.sms.ui.component.BoldButton
 import com.yaz.sms.ui.component.PageGutter
+import com.yaz.sms.ui.glass.LocalGlass
 
 /**
  * What SMS needs before it can take messages, in the order it is asked. Each message says what the step does in one
@@ -234,7 +235,7 @@ fun SetupZone(modifier: Modifier = Modifier) {
         modifier = modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = PageGutter, vertical = 22.dp)
     ) {
         // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
-        Text(step.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+        Text(step.title, style = MaterialTheme.typography.titleMedium, color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
         Text(
             step.message,
             style = MaterialTheme.typography.bodyMedium,

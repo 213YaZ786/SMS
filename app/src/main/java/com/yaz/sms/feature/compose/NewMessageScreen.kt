@@ -3,7 +3,6 @@ package com.yaz.sms.feature.compose
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -38,9 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.provider.Telephony
 import android.text.BidiFormatter
@@ -65,7 +60,10 @@ import com.yaz.sms.ui.component.FloatingAction
 import com.yaz.sms.ui.component.FloatingFrame
 import com.yaz.sms.ui.component.FloatingPane
 import com.yaz.sms.ui.component.FloatingTop
+import com.yaz.sms.ui.component.ItemLeadingAvatarSize
+import com.yaz.sms.ui.component.ListCapsule
 import com.yaz.sms.ui.component.PageGutter
+import com.yaz.sms.ui.component.WholeText
 import com.yaz.sms.ui.component.SearchPill
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.rememberHaptics
@@ -435,32 +433,25 @@ internal fun shownName(name: String): String =
 @Composable
 private fun Line(name: String?, photo: String?, look: com.yaz.sms.core.dial.ContactLook.Look?, title: String, under: String?, chosen: Boolean, onClick: () -> Unit) {
     val haptics = rememberHaptics()
-    // Material 3's shape scale: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Shapes.kt
-    val shape = ShapeDefaults.ExtraLarge
-    ZoneSurface(
-        shape = shape,
+    // The capsule of every app's lists (the kit's ListCapsule), the name whole on the lines it needs.
+    ListCapsule(
         accent = chosen,
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(shape).clickable {
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+        onClick = {
             haptics.tick()
             onClick()
-        }
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        },
+        face = {
             if (name != null) {
-                ContactAvatar(name, photo, 44.dp, look = look)
+                ContactAvatar(name, photo, ItemLeadingAvatarSize, look = look)
             } else {
-                ZoneSurface(shape = CircleShape, accent = true, modifier = Modifier.size(44.dp)) {
+                ZoneSurface(shape = CircleShape, accent = true, modifier = Modifier.size(ItemLeadingAvatarSize)) {
                     Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Send, contentDescription = null) }
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                // A name is never cut before its second line (Suite U1, requests.md point 37): two lines, a word wider than
-                // the line broken at a syllable with a hyphen, then the ellipsis; the line under it whole, on the lines it needs.
-                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/Hyphens.kt#Hyphens
-                // not ported: None, Unspecified, valueOf, toString (Hyphens' other values and its serialisation: a name takes Auto alone)
-                Text(title, style = MaterialTheme.typography.titleMedium.copy(hyphens = Hyphens.Auto), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                under?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
         }
+    ) {
+        WholeText(title, style = MaterialTheme.typography.titleMedium)
+        under?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
