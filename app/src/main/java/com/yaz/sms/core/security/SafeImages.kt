@@ -9,6 +9,7 @@ import android.graphics.ColorSpace
 import android.graphics.Gainmap
 import android.net.Uri
 import android.os.Build
+import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
@@ -42,24 +43,40 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [decodeHdr] adds the Ultra HDR gain map; [SafeRegions] reads tiles of a
  * picture kept open in the decoder, through this object's connection.
  *
+ * Two pictures share the decoder, so one that ends it takes the other with
+ * it: `onDied` is called when null says nothing of the picture, the decoder
+ * having died, or not being there, before it answered
+ * (https://developer.android.com/reference/android/os/DeadObjectException);
+ * null without it is the decoder's own refusal, or the time out. A caller
+ * that remembers a refusal asks again with `alone`: nothing else is then
+ * being decoded, and a second death is that picture's.
+ *
  * Shared across the apps of this base: edit Modules/shared, then run sync.sh.
  */
 object SafeImages {
 
-    suspend fun decode(context: Context, uri: Uri, maxSide: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()?.use { decode(context, it, maxSide) }
+    suspend fun decode(context: Context, uri: Uri, maxSide: Int = 2048, alone: Boolean = false, onDied: () -> Unit = {}): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()?.use { decode(context, it, maxSide, alone, onDied) }
     }
 
     suspend fun decode(context: Context, bytes: ByteArray, maxSide: Int = 1440): Bitmap? = withContext(Dispatchers.IO) {
         decode(context, bytes.inputStream(), maxSide)
     }
 
-    suspend fun decode(context: Context, input: InputStream, maxSide: Int): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun decode(context: Context, input: InputStream, maxSide: Int, alone: Boolean = false, onDied: () -> Unit = {}): Bitmap? = withContext(Dispatchers.IO) {
         // Two at a time: each can hold a large picture in the decoder's memory.
-        running.withPermit {
-            withTimeoutOrNull(TIMEOUT) { transact(context.applicationContext, input, maxSide) }
+        inTurn(alone) {
+            withTimeoutOrNull(TIMEOUT) { transact(context.applicationContext, input, maxSide, onDied) }
         }.also { releaseLater(context.applicationContext) }
     }
+
+    /**
+     * [block] when it is its turn: one of the two permits of [running], or both when it has to be [alone]. One at a time takes
+     * both, since two that each hold one would wait for each other for ever
+     * (https://raw.githubusercontent.com/Kotlin/kotlinx.coroutines/master/kotlinx-coroutines-core/common/src/sync/Semaphore.kt#withPermit).
+     */
+    private suspend fun <T> inTurn(alone: Boolean, block: suspend () -> T): T =
+        if (alone) solitary.withLock { running.withPermit { running.withPermit { block() } } } else running.withPermit { block() }
 
     /** An animated GIF's frames and each one's time on screen, in ms. */
     class Frames(val pictures: List<Bitmap>, val delays: IntArray)
@@ -76,7 +93,7 @@ object SafeImages {
             running.withPermit {
                 withTimeoutOrNull(TIMEOUT) {
                     val app = context.applicationContext
-                    val result = call(app, DecoderService.DECODE_FRAMES, input, maxSide) ?: return@withTimeoutOrNull null
+                    val (result) = call(app, DecoderService.DECODE_FRAMES, input, maxSide) ?: return@withTimeoutOrNull null
                     runCatching {
                         DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(result).buffered()).use { inp ->
                             val count = inp.readInt()
@@ -111,15 +128,15 @@ object SafeImages {
      * there is one. Without a gain map, below API 34, or if the gain map
      * fails its checks, the plain [decode] picture comes back. Null as [decode].
      */
-    suspend fun decodeHdr(context: Context, uri: Uri, maxSide: Int = 2048): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun decodeHdr(context: Context, uri: Uri, maxSide: Int = 2048, alone: Boolean = false, onDied: () -> Unit = {}): Bitmap? = withContext(Dispatchers.IO) {
         runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()?.use { input ->
-            running.withPermit {
+            inTurn(alone) {
                 withTimeoutOrNull(TIMEOUT) {
                     val app = context.applicationContext
-                    val result = call(app, DecoderService.DECODE_HDR, input, maxSide) ?: return@withTimeoutOrNull null
+                    val (result, decoder) = call(app, DecoderService.DECODE_HDR, input, maxSide, onDied) ?: return@withTimeoutOrNull null
                     runCatching {
                         DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(result).buffered()).use { inp -> readHdr(inp) }
-                    }.getOrNull()
+                    }.onFailure { if (!decoder.pingBinder()) onDied() }.getOrNull()
                 }
             }.also { releaseLater(context.applicationContext) }
         }
@@ -185,8 +202,8 @@ object SafeImages {
         ColorSpace.Named.values().getOrNull(primaries)?.let { ColorSpace.get(it) }?.takeIf { it.model == ColorSpace.Model.RGB }?.let { map.alternativeImagePrimaries = it }
     }
 
-    private suspend fun transact(app: Context, input: InputStream, maxSide: Int): Bitmap? {
-        val result = call(app, DecoderService.DECODE, input, maxSide) ?: return null
+    private suspend fun transact(app: Context, input: InputStream, maxSide: Int, onDied: () -> Unit): Bitmap? {
+        val (result, decoder) = call(app, DecoderService.DECODE, input, maxSide, onDied) ?: return null
         return runCatching {
             DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(result).buffered()).use { inp ->
                 val w = inp.readInt()
@@ -196,13 +213,17 @@ object SafeImages {
                 inp.readFully(pixels)
                 Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(pixels)) }
             }
-        }.getOrNull()
+        }.onFailure { if (!decoder.pingBinder()) onDied() }.getOrNull()
     }
 
-    /** One call to the decoder, as [transact] always made it: the reply's pipe, or null. */
-    private suspend fun call(app: Context, code: Int, input: InputStream, maxSide: Int): ParcelFileDescriptor? =
-        raw(app, code, input, null, { writeInt(maxSide.coerceIn(DecoderService.MIN_SIDE, DecoderService.MAX_SIDE)) }) { reply, _ ->
-            if (reply.readInt() == 1) reply.readFileDescriptor() else null
+    /**
+     * One call to the decoder, as [transact] always made it: the reply's pipe, or null. The decoder comes with it: when the pipe
+     * ends too soon, pingBinder says whether that process is gone
+     * (https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/os/IBinder.java#pingBinder).
+     */
+    private suspend fun call(app: Context, code: Int, input: InputStream, maxSide: Int, onDied: () -> Unit = {}): Pair<ParcelFileDescriptor, IBinder>? =
+        raw(app, code, input, null, { writeInt(maxSide.coerceIn(DecoderService.MIN_SIDE, DecoderService.MAX_SIDE)) }, onDied) { reply, decoder ->
+            if (reply.readInt() == 1) reply.readFileDescriptor()?.let { it to decoder } else null
         }
 
     /**
@@ -213,14 +234,15 @@ object SafeImages {
      * what [args] writes; [result] reads the reply and gets the binder it
      * came from. Null when the decoder is not there, or when [only] is
      * given and is no longer the binder (the decoder died since: a session
-     * opened on it is gone).
+     * opened on it is gone). [onDied] when the decoder is not there, or
+     * ends before it answers.
      */
     internal suspend fun <T> raw(
         app: Context, code: Int, input: InputStream?, only: IBinder?,
-        args: Parcel.() -> Unit, result: (Parcel, IBinder) -> T?,
+        args: Parcel.() -> Unit, onDied: () -> Unit = {}, result: (Parcel, IBinder) -> T?,
     ): T? {
         if (only != null && !only.isBinderAlive) return null
-        val decoder = binder(app) ?: return null
+        val decoder = binder(app) ?: return null.also { onDied() }
         if (only != null && decoder !== only) return null
         val pipe = input?.let { ParcelFileDescriptor.createPipe() }
         // Fed from here while the decoder reads it.
@@ -235,7 +257,7 @@ object SafeImages {
             data.writeInterfaceToken(DecoderService.DESCRIPTOR)
             if (pipe != null) data.writeFileDescriptor(pipe[0].fileDescriptor)
             data.args()
-            val sent = runCatching { decoder.transact(code, data, reply, 0) }.getOrDefault(false)
+            val sent = runCatching { decoder.transact(code, data, reply, 0) }.onFailure { if (it is DeadObjectException) onDied() }.getOrDefault(false)
             if (sent) result(reply, decoder) else null
         } finally {
             pipe?.get(0)?.close()
@@ -265,6 +287,7 @@ object SafeImages {
     }
 
     internal val running = Semaphore(2)
+    private val solitary = Mutex()
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var bound: IBinder? = null

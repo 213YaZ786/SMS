@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.platform.ViewRootForTest
@@ -52,8 +54,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import org.robolectric.Shadows.shadowOf
 
-// The checks every picture of every app is measured with, the same way: contrast, target, label, action, gutter, word, cut,
-// guide, ground.
+// The checks every picture of every app is measured with, the same way: contrast, target, out, label, action, gutter, word,
+// cut, guide, ground.
 // Each finding is one line "picture | rule | element | measure", appended to build/outputs/screen-checks.txt.
 // SCREEN_CHECKS=report only writes them; otherwise the picture's findings fail its test.
 // An app's accepted findings, each with its reason, are in app/src/test/resources/screen-checks-accepted.txt.
@@ -98,6 +100,7 @@ internal fun screenFindings(
     check(roots.isNotEmpty()) { "$picture: no Compose root on screen" }
     assertGutters(roots, ::result)
     touchTargetSize(roots, ::result)
+    hasQualifyingClippingAncestor(roots, ::result)
     speakableTextPresent(roots, ::result)
     guideWords(roots, ::result)
     noEllipsizedText(roots, ::result)
@@ -118,7 +121,7 @@ internal class ResultMatcher(val rule: String, val picture: String, val element:
     }
 }
 
-private val RULES = setOf("gutter", "target", "label", "action", "word", "cut", "contrast", "guide", "ground")
+private val RULES = setOf("gutter", "target", "out", "label", "action", "word", "cut", "contrast", "guide", "ground")
 
 // The app's accepted findings, "rule | picture prefix | element prefix | reason" each line. A line that could accept
 // more than it says (no rule, no reason, any picture and any element) fails the test rather than blind the check.
@@ -255,6 +258,91 @@ private fun touchTargetSize(roots: List<ShownRoot>, finding: Finding) {
         }
     }
 }
+
+// A control with more than a quarter of its box cut away, by its window's edge or by a parent, which no scroll brings
+// back: its clipped bounds against its nonclipped ones, as TouchTargetSizeCheck tells a small view from a cut one.
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/TouchTargetSizeCheck.java#hasQualifyingClippingAncestor
+// not ported: the required size (platform: the share of the box is measured, "target" measures its size)
+private const val VISIBLE_SHARE = 0.75f
+
+private fun hasQualifyingClippingAncestor(roots: List<ShownRoot>, finding: Finding) {
+    roots.forEach { root ->
+        val density = root.view.resources.displayMetrics.density
+        root.merged.forEach { view ->
+            if (!clickable(view) || !view.layoutInfo.isPlaced) return@forEach
+            if (view.size.width >= root.view.width - 1 && view.size.height >= root.view.height - 1) return@forEach
+            val coordinates = coordinatesOf(view)
+            val nonclippedBounds = coordinates.boundsInWindow(clipBounds = false)
+            val clippedBounds = coordinates.boundsInWindow()
+            val visible = shareOf(clippedBounds, nonclippedBounds)
+            if (nonclippedBounds.isEmpty || visible >= VISIBLE_SHARE) return@forEach
+            // The merged tree skips a scroll under a clickable parent.
+            val unmerged = root.unmerged.firstOrNull { it.id == view.id } ?: view
+            if (isAgainstScrollableEdgeOfAncestor(unmerged, coordinates) || isFoldedByScroll(root, nonclippedBounds)) return@forEach
+            finding(
+                "out", root, view,
+                String.format(
+                    Locale.ROOT, "%d %% seen of %.0f x %.0f dp",
+                    (visible * 100).toInt(), nonclippedBounds.width / density, nonclippedBounds.height / density
+                )
+            )
+        }
+    }
+}
+
+// A scroll above the node moves it into sight: nothing between the two cuts it, and it stands within the container's
+// width (its height for a sideways scroll). A container that is itself out of sight is looked for in its own ancestors:
+// a list on a pager's next page.
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+// not ported: canScrollBackward and canScrollForward apart (platform: a list composes what it holds, either way brings it)
+private fun isAgainstScrollableEdgeOfAncestor(view: SemanticsNode, coordinates: LayoutCoordinates): Boolean {
+    var descendant = coordinates
+    for (ancestor in generateSequence(view.parent) { it.parent }) {
+        val vertical = ancestor.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { it.maxValue() != 0f } == true
+        val horizontal = ancestor.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)?.let { it.maxValue() != 0f } == true
+        if (!vertical && !horizontal) continue
+        // Up to what the container scrolls, its own edge is no cut; from there on, the container's own bounds.
+        val content = ancestor.layoutInfo.coordinates
+        if (shareOf(content.localBoundingBoxOf(descendant), content.localBoundingBoxOf(descendant, clipBounds = false)) < VISIBLE_SHARE) return false
+        val container = coordinatesOf(ancestor)
+        val descendantBounds = descendant.boundsInWindow(clipBounds = false)
+        fun within(scrollableBounds: Rect): Boolean {
+            val width = min(descendantBounds.right, scrollableBounds.right) - max(descendantBounds.left, scrollableBounds.left)
+            val height = min(descendantBounds.bottom, scrollableBounds.bottom) - max(descendantBounds.top, scrollableBounds.top)
+            return vertical && width >= VISIBLE_SHARE * min(descendantBounds.width, scrollableBounds.width) ||
+                horizontal && height >= VISIBLE_SHARE * min(descendantBounds.height, scrollableBounds.height)
+        }
+        val scrollableBounds = container.boundsInWindow()
+        if (!scrollableBounds.isEmpty && within(scrollableBounds)) return true
+        if (!within(container.boundsInWindow(clipBounds = false))) return false
+        descendant = container
+    }
+    return false
+}
+
+// A top bar its page's scroll has folded past the window's top comes back with it: the same edge test, against the page
+// beside the bar instead of an ancestor, and only once that page has been scrolled (it can scroll backward).
+// https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+private fun isFoldedByScroll(root: ShownRoot, descendantBounds: Rect): Boolean {
+    if (descendantBounds.top >= 0f || descendantBounds.bottom > root.view.height) return false
+    return root.unmerged.any { container ->
+        val canScrollBackward = container.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { it.value() > 0f } == true
+        val scrollableBounds = container.boundsInWindow
+        canScrollBackward && descendantBounds.left >= scrollableBounds.left && descendantBounds.right <= scrollableBounds.right
+    }
+}
+
+private fun shareOf(clippedBounds: Rect, nonclippedBounds: Rect): Float =
+    if (clippedBounds.isEmpty || nonclippedBounds.isEmpty) 0f
+    else clippedBounds.width * clippedBounds.height / (nonclippedBounds.width * nonclippedBounds.height)
+
+// The coordinates of the node's own box, among those of its modifiers: SemanticsNode keeps them to itself.
+// https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutCoordinates.kt#boundsInWindow
+// not ported: boundsInWindow (platform: Compose's own, called above)
+private fun coordinatesOf(node: SemanticsNode): LayoutCoordinates =
+    node.layoutInfo.getModifierInfo().map { it.coordinates }
+        .firstOrNull { it.isAttached && it.size == node.size && it.positionInWindow() == node.positionInWindow }
+        ?: node.layoutInfo.coordinates
 
 // A clickable element TalkBack has nothing to say for ("label"), and a button TalkBack cannot press ("action").
 // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/SpeakableTextPresentCheck.java#runCheckOnHierarchy

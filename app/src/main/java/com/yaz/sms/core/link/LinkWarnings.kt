@@ -14,7 +14,9 @@ import java.net.IDN
  * the semantic attacks of RFC 3986 section 7.6 (https://www.rfc-editor.org/rfc/rfc3986#section-7.6):
  * a name before an @, a number for a host and look-alike letters, the last as Chromium's IDN rules
  * restrict a label that mixes Latin with Cyrillic or Greek
- * (https://chromium.googlesource.com/chromium/src/+/main/docs/idn.md), with the decoded name shown.
+ * (https://chromium.googlesource.com/chromium/src/+/main/docs/idn.md), with the decoded name shown, and as its
+ * whole-script check restricts a label written whole in letters that look Latin (idn_spoof_checker.cc, BSD-3-Clause,
+ * cited beside each function).
  * The ClearURLs catalog's tracking domains ([ClearUrls.Cleaned.tracker]) are the last one.
  * The authority ends at a backslash as in browsers (https://url.spec.whatwg.org/#authority-state).
  *
@@ -22,7 +24,7 @@ import java.net.IDN
  */
 object LinkWarnings {
 
-    enum class Kind { HTTP, USER_INFO, IP_HOST, OTHER_LETTERS, MIXED_LETTERS, CAPITALS, RICKROLL, TRACKER, OTHER }
+    enum class Kind { HTTP, USER_INFO, IP_HOST, OTHER_LETTERS, MIXED_LETTERS, LOOKALIKE_LETTERS, CAPITALS, RICKROLL, TRACKER, OTHER }
 
     enum class Level { NOTE, CAUTION, DANGER }
 
@@ -45,8 +47,13 @@ object LinkWarnings {
         val decoded = decode(host)
         if (decoded.any { it.code > 127 }) {
             // PatternCatalog "non-ASCII", on the host, and the punycode that hides it.
-            if (mixesLetters(decoded)) out += Warning(Kind.MIXED_LETTERS, Level.DANGER, "Letters of several alphabets: $decoded")
-            else out += Warning(Kind.OTHER_LETTERS, Level.CAUTION, "Written with other letters: $decoded")
+            out += when {
+                mixesLetters(decoded) -> Warning(Kind.MIXED_LETTERS, Level.DANGER, "Letters of several alphabets: $decoded")
+                // Chromium's whole-script check: every letter is of one alphabet, and all of them look Latin.
+                decoded.split('.').any { isWholeScriptConfusable(it, decoded.substringAfterLast('.', "")) } ->
+                    Warning(Kind.LOOKALIKE_LETTERS, Level.DANGER, "Letters that imitate Latin ones: $decoded")
+                else -> Warning(Kind.OTHER_LETTERS, Level.CAUTION, "Written with other letters: $decoded")
+            }
         }
         // PatternCatalog "uppercase domain".
         if (host.any { it in 'A'..'Z' }) out += Warning(Kind.CAPITALS, Level.NOTE, "Capital letters in the site name")
@@ -62,11 +69,21 @@ object LinkWarnings {
         val parsed = parse(url) ?: return null
         val written = parsed.host
         if (isNumber(written)) return Host("", written, written)
-        val ascii = runCatching { IDN.toASCII(written, IDN.ALLOW_UNASSIGNED) }.getOrDefault(written).lowercase()
+        // Each label by itself: one that cannot be converted leaves the others converted.
+        val ascii = written.split('.').joinToString(".") { label ->
+            runCatching { IDN.toASCII(label, IDN.ALLOW_UNASSIGNED) }.getOrDefault(label)
+        }.lowercase()
+        val topLevelDomain = ascii.substringAfterLast('.', "")
         // A host mixing alphabets is shown as written in ASCII (its punycode), never in the letters that
         // imitate another site: Chromium's IDN display policy
-        // (https://chromium.googlesource.com/chromium/src/+/main/docs/idn.md, "fall back to punycode").
-        val show: (String) -> String = if (mixesLetters(decode(written))) { s -> s } else ::decode
+        // (https://chromium.googlesource.com/chromium/src/+/main/docs/idn.md, "fall back to punycode"). A label
+        // written whole in letters that look Latin is too, that label alone: each one is judged by itself, under
+        // the top level domain of the whole host.
+        val show: (String) -> String = if (mixesLetters(decode(written))) { s -> s } else { s ->
+            s.split('.').joinToString(".") { label ->
+                decode(label).let { if (isWholeScriptConfusable(it, topLevelDomain)) label else it }
+            }
+        }
         val domain = PublicSuffix.registrable(ascii)
         if (domain == null || !ascii.endsWith(domain)) return Host("", show(ascii), ascii)
         val prefix = ascii.removeSuffix(domain)
@@ -107,6 +124,109 @@ object LinkWarnings {
         }
         look > 1
     }
+
+    /**
+     * Chromium's WholeScriptConfusableData: a written [script] (its ISO 15924 code), its letters that look Latin, and
+     * the top level domains where a name made of them is an ordinary one. ICU's set of the script's letters is
+     * Character.UnicodeScript here.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L98-L104
+     */
+    private class WholeScriptConfusable(script: String, latinLookalikeLetters: String, vararg val allowedTlds: String) {
+        private val allLetters = Character.UnicodeScript.forName(script)
+        val latinLookalikeLetters = latinLookalikeLetters.codePoints().toArray().toSet()
+
+        fun contains(c: Int): Boolean = Character.UnicodeScript.of(c) == allLetters
+        fun containsSome(label: String): Boolean = label.codePoints().toArray().any(::contains)
+    }
+
+    /**
+     * Whether [label], in its readable letters, is a whole-script confusable under the top level domain [tld] of its
+     * whole host: that step of Chromium's SafeToDisplayAsUnicode. Chromium takes it for a label of one script only, and
+     * refuses before it every mix of these scripts with another: a mix that answers yes here is refused there too.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L430-L438
+     */
+    private fun isWholeScriptConfusable(label: String, tld: String): Boolean {
+        for (script in kWholeScriptConfusables) {
+            if (isLabelWholeScriptConfusableForScript(script, label) &&
+                !isWholeScriptConfusableAllowedForTLD(script, tld, decode(tld)) &&
+                !kAllowedWholeScriptConfusableWords.contains(label)
+            ) return true
+        }
+        return false
+    }
+
+    /**
+     * Chromium's IsLabelWholeScriptConfusableForScript: whether the characters of [label] that belong to [script] are
+     * all among its Latin look-alikes. Digits, hyphens and marks shared between scripts belong to none.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L819-L840
+     */
+    private fun isLabelWholeScriptConfusableForScript(script: WholeScriptConfusable, label: String): Boolean {
+        val labelCharactersBelongingToScript = HashSet<Int>()
+        val it = label.codePoints().iterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            if (script.contains(c)) labelCharactersBelongingToScript.add(c)
+        }
+        return !labelCharactersBelongingToScript.isEmpty() &&
+            script.latinLookalikeLetters.containsAll(labelCharactersBelongingToScript)
+    }
+
+    /**
+     * Chromium's IsWholeScriptConfusableAllowedForTLD: whether [script] is at home under [tld], [tldUnicode] in its
+     * readable letters.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L803-L817
+     */
+    private fun isWholeScriptConfusableAllowedForTLD(script: WholeScriptConfusable, tld: String, tldUnicode: String): Boolean {
+        // Allow if the TLD contains any letter from the script, in which case it is likely a TLD in that script.
+        if (script.containsSome(tldUnicode)) return true
+        return script.allowedTlds.contains(tld)
+    }
+
+    /**
+     * Chromium's table, its scripts, letters and top level domains as they are. Thai has two lists there: the longer
+     * one is for Linux and ChromeOS alone, whose font draws more of its letters like Latin ones, Android takes the other.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L239-L319
+     */
+    private val kWholeScriptConfusables = listOf(
+        // Armenian
+        WholeScriptConfusable("Armn", "ագզէլհյոսւօՙ", "am"),
+        // Cyrillic, with the TLDs containing most of the Cyrillic domains.
+        WholeScriptConfusable("Cyrl", "аысԁеԍһіюкјӏморԗԛѕтџԝхуъьҽпгѵѡ", "bg", "by", "kz", "ru", "su", "ua", "uz"),
+        // Ethiopic (Ge'ez): the more obvious characters only, to keep the list short and false positives rare.
+        WholeScriptConfusable("Ethi", "ሀሠሰስበነተከዐዕዘጠፐꬅ", "er", "et"),
+        // Georgian
+        WholeScriptConfusable("Geor", "იოყძხჽჿ", "ge"),
+        // Greek, without the variants that carry an accent.
+        WholeScriptConfusable("Grek", "αικνρυωηοτ", "gr"),
+        // Hebrew, with the TLD containing most of the Hebrew domains.
+        WholeScriptConfusable("Hebr", "דוחיןסװײ׳ﬦ", "il"),
+        // Indic scripts in the recommended set. No ccTLDs are allowlisted.
+        WholeScriptConfusable("Beng", "০৭"),
+        WholeScriptConfusable("Deva", "ऽ०ॱ"),
+        WholeScriptConfusable("Gujr", "ડટ૦૧"),
+        WholeScriptConfusable("Guru", "੦੧"),
+        WholeScriptConfusable("Knda", "ಽ೦೧"),
+        WholeScriptConfusable("Mlym", "ടഠധനറ൦"),
+        WholeScriptConfusable("Orya", "ଠ୦୮"),
+        WholeScriptConfusable("Taml", "டப௦"),
+        WholeScriptConfusable("Telu", "౦౧"),
+        // Lao
+        WholeScriptConfusable("Laoo", "ບພຟຣຮ໐", "la"),
+        // Myanmar, its Shan digits encoded.
+        WholeScriptConfusable("Mymr", "ခဂငထပဝ၀၂ၔၜ\u1090\u1091\u1095\u1096\u1097", "mm"),
+        // Thai
+        WholeScriptConfusable("Thai", "บพเแ๐", "th")
+    )
+
+    /**
+     * Common words that are whole script confusables and are not confusable with any word in Latin scripts.
+     * https://raw.githubusercontent.com/chromium/chromium/main/components/url_formatter/spoof_checks/idn_spoof_checker.cc#L157-L162
+     */
+    private val kAllowedWholeScriptConfusableWords = setOf(
+        "секс", "как", "коса", "курс", "парк", "такий",
+        "укроп", "сахарок", "покраска", "театр", "астро", "пхукет",
+        "мотокар"
+    )
 
     private val RICKROLL = Regex("youtu\\.?be.*dQw4w9WgXcQ")
     private val HEX_NUMBER = Regex("0x[0-9a-fA-F.x]+")

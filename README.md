@@ -1,6 +1,10 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="">
+
 # SMS
 
 A messaging app for Android. No account, no tracking, no ads.
+
+## What it does
 
 - Your conversations: people first, banks, deliveries and codes folded
   apart, the people still waiting for an answer on top.
@@ -52,6 +56,14 @@ Android 12 or newer. Install and update it with
 [Releases](https://github.com/213YaZ786/SMS/releases); then set SMS as
 your messaging app when it asks.
 
+## Check the file
+
+Each release gives the file's SHA-512 and SHA-256 and the SHA-256 of the certificate that signed it.
+
+- The file: `sha512sum SMS-<version>.apk` must give the release's line.
+- The certificate: `apksigner verify --print-certs SMS-<version>.apk` must give `f006b86dadc9be1c68deab3f53500dc04f7cb03a69d5bbd79daa0cad8160431b`.
+- Where it was built: `gh attestation verify SMS-<version>.apk -R 213YaZ786/SMS`.
+
 ## Permissions
 
 - SMS and MMS: your messages, as the messaging app.
@@ -82,7 +94,7 @@ dangerous sites (URLhaus), once a day when you open SMS; the check for a
 new version on GitHub, made by Store when it is installed. The chat, the
 list and the check can each be turned off in Settings.
 
-## Licence
+## Thanks
 
 AGPL-3.0 (MIT up to 0.14.14). Bubbles and media in the conversation
 port Element X's (AGPL-3.0) and Signal's (AGPL-3.0); the trash ports

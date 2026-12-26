@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.yaz.sms.core.dial.PhoneEntry
 import com.yaz.sms.core.dial.ContactLook
 import com.yaz.sms.core.dial.T9
+import com.yaz.sms.ui.component.ContactPhotoManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +61,8 @@ class PhoneBook(private val context: Context, private val scope: CoroutineScope)
         }
         scope.launch {
             _entries.value = withContext(Dispatchers.IO) { load() }
+            // A photo changed behind the same address: the faces on screen are read again.
+            ContactPhotoManager.refreshCache()
             _loaded.value = true
         }
     }

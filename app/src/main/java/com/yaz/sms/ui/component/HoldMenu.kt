@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -79,8 +82,8 @@ import kotlin.math.roundToInt
  * (BlurBehind), and travels to the middle of the screen. Under it the actions are GlassMenu's grouped menu, the
  * dangerous ones last in a group of their own in the error colour ([HoldPalette]). Over it, if the caller gives
  * [reactions], a bar of emoji comes in one by one (StaggeredEntrance.kt). The whole block is centred both ways (Frontr point 66, the
- * user 2026-12-02: "il faut center horizontally et vertically toujours"). A tap outside or Back closes it, the item
- * travelling back to its place first.
+ * user 2026-12-02: "il faut center horizontally et vertically toujours"). A tap on the item, a tap outside or Back
+ * closes it, the item travelling back to its place first.
  *
  * How a caller uses it: keep a `menuOpen` flag and the item's bounds, taken with
  * `Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }`. A long press sets `menuOpen = true`. While it
@@ -246,8 +249,14 @@ fun HoldMenu(
             // The item itself, above the veil, lifted a little; clipped with a fade when only part of it fits. It is
             // drawn from its own place to its centred one as [travel] goes from 0 to 1.
             val clipped = shownH < msgH
+            // The copy is looked at, never used, as Signal's snapshot of the held row: an Image whose contentDescription is
+            // null. Ours stays live for its glass and its motion, so TalkBack reads none of it and a key's focus passes it by.
+            // https://raw.githubusercontent.com/signalapp/Signal-Android/main/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ChatReactionOverlay.kt#ChatReactionOverlay
+            // not ported: ChatReactionOverlay (in shared/panes/main/ui/component/HoldMenu.kt.tpl#HoldMenu)
             Box(
                 Modifier
+                    .clearAndSetSemantics {}
+                    .focusProperties { canFocus = false }
                     .offset { IntOffset(bounds.left.roundToInt(), msgTop + ((msgY - msgTop) * travel.value).roundToInt()) }
                     // fixed size: the held item's own measured bounds, so the copy lands exactly on the original
                     .size(with(density) { bounds.width.toDp() }, with(density) { shownH.toDp() })
@@ -288,6 +297,10 @@ fun HoldMenu(
                     Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(with(density) { bounds.width.toDp() }, with(density) { msgH.toDp() })) { held() }
                 } else held()
             }
+            // Over the copy and under the panes, what hears the press in its place, as Material's Surface stops a press from
+            // reaching what it covers: an empty pointerInput, so the press goes on to the window's own click, which closes.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Surface.kt#L112-L137
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {})
 
             if (reactions != null) {
                 ZoneSurface(

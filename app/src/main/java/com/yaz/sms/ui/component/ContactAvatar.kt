@@ -13,7 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +35,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * The photos read before a change of the contacts are no longer fresh: Android keeps the address of a thumbnail
+ * (contacts/<id>/photo) when the picture behind it changes, so whoever draws one keys its load on [refreshes], raised
+ * where the contacts are read again. AOSP Contacts marks each holder of its cache as not fresh and loads it again,
+ * drawing the old one meanwhile; here each face holds its own bitmap, so one count for the process does it.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-23.0/src/com/android/contacts/ContactPhotoManager.java#refreshCache
+ */
+object ContactPhotoManager {
+
+    var refreshes by mutableIntStateOf(0)
+        private set
+
+    /** The contacts were read again: every photo on screen is read again too. */
+    @Synchronized
+    fun refreshCache() {
+        refreshes++
+    }
+}
+
+/**
  * A person as a round pane of glass: their photo when the contact has one,
  * else the monogram chosen in the Contacts app ([look]: an emoji, one or
  * two letters in a font, on their colour), else the first letter of their
@@ -49,7 +70,9 @@ fun ContactAvatar(name: String?, photo: String?, size: Dp, modifier: Modifier = 
     val context = LocalContext.current
     val density = LocalDensity.current
     val px = with(density) { size.roundToPx() }
-    val image by produceState<ImageBitmap?>(null, photo, px) {
+    // Read again when the contacts change, their address staying the same (ContactPhotoManager); produceState keeps the
+    // old face until the new one is read, as the model draws a bitmap that is not fresh while it loads.
+    val image by produceState<ImageBitmap?>(null, photo, px, ContactPhotoManager.refreshes) {
         value = photo?.let { uri ->
             withContext(Dispatchers.IO) {
                 runCatching {

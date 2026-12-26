@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.yaz.sms.ui.component.LABEL_CONTRAST
+import com.yaz.sms.ui.component.SIGN_CONTRAST
 import com.yaz.sms.ui.component.ZoneSurface
 import com.yaz.sms.ui.component.calculateContrast
+import com.yaz.sms.ui.component.chosenTint
 import com.yaz.sms.ui.component.chosenWash
 import com.yaz.sms.ui.component.washedGround
 import com.yaz.sms.ui.glass.GlassLook
@@ -73,6 +75,28 @@ class InksOnGroundTest {
 
     @Test
     fun errorOnEveryHalo() = assertContrast { look, colorScheme -> look.errorTint ?: colorScheme.error }
+
+    // The ink of any other accent wash (ZoneSurface's chosenTint): a sign and a label, on the accent wash alone and on
+    // it over the dock's own tint, at the strongest halo; under a label's ratio only the last ink there is stands, as
+    // for the chosen zone below.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/androidDeviceTest/kotlin/androidx/compose/material3/ColorSchemeTest.kt#baselineContentContrast
+    @Test
+    fun chosenTintOnEveryHalo() {
+        val faults = baselineSchemes.flatMap { (name, colorScheme) ->
+            val look = glassLookOf(colorScheme, quiet = true)
+            listOf(SIGN_CONTRAST, LABEL_CONTRAST).flatMap { ratio ->
+                listOf(
+                    chosenTint(look, colorScheme, ratio = ratio) to washedGround(look.haloGround!!, look.accentTint),
+                    chosenTint(look, colorScheme, look.floatTint, look.accentTint, ratio) to washedGround(look.haloGround!!, look.floatTint, look.accentTint)
+                ).mapNotNull { (ink, ground) ->
+                    val contrast = calculateContrast(ink, ground)
+                    val last = if (look.dark) Color.White else Color.Black
+                    "$name %.2f under %.1f".format(contrast, ratio).takeIf { contrast < ratio && (ratio == SIGN_CONTRAST || ink != last) }
+                }
+            }
+        }
+        assertTrue("${faults.size}: " + faults.joinToString("; "), faults.isEmpty())
+    }
 
     // A chosen zone's words, read as the zone gives them, on its wash over each halo. Where no ink of the words' side
     // reaches a label's ratio at a halo's very centre, the last there is stands there: white by night, black by day,

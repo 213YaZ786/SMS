@@ -7,8 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * One capsule for every list of people (the user, 2026-12-24): a person's face (ContactAvatar, FaceAvatar) drawn in a
- * Row inside a ZoneSurface of a feature file is a list line made by hand, and fails; the kit's ListCapsule draws it.
+ * One capsule for every list of people (the user, 2026-12-24): a person's face (ContactAvatar, FaceAvatar, the readers'
+ * Avatar) drawn in a Row inside a ZoneSurface of a feature file is a list line made by hand, and fails; the kit's
+ * ListCapsule draws it.
  * Read as MotionOnSchemeTest reads the sources: each call taken by its name in the code, comments and strings left out,
  * then what it lies in looked at. What is no list line is named in app/src/test/resources/person-lines-kept.txt.
  * https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/test/java/com/yaz/sms/ui/MotionOnSchemeTest.kt#offScheme
@@ -26,7 +27,7 @@ class PersonOnCapsuleTest {
     /** A face kept in a zone of its own: the file it is in, a part of its call, why, and from whom. */
     private data class Kept(val file: String, val part: String, val reason: String, val source: String)
 
-    private val face = Regex("\\b(ContactAvatar|FaceAvatar)\\s*\\(")
+    private val face = Regex("\\b(ContactAvatar|FaceAvatar|Avatar)\\s*\\(")
     private val holder = Regex("\\b(ZoneSurface|ListCapsule|Row)\\s*([({])")
     private val declaration = Regex("\\bfun\\s+(?:[\\w.<>]+\\.)?$")
     private val reader = MotionOnSchemeTest()
@@ -87,9 +88,13 @@ class PersonOnCapsuleTest {
                 Row(Modifier.padding(10.dp)) { Box { ContactAvatar(name, photo, 44.dp) } }
             }
             ZoneSurface(shape) { Row { FaceAvatar(name, photo, look, members, 48.dp) } }
+            ZoneSurface(shape) { Row { Avatar(url = photo, name = name, size = 40.dp) } }
         """.trimIndent()
         assertEquals(
-            listOf("ContactAvatar(name, photo, 44.dp)", "FaceAvatar(name, photo, look, members, 48.dp)"),
+            listOf(
+                "ContactAvatar(name, photo, 44.dp)", "FaceAvatar(name, photo, look, members, 48.dp)",
+                "Avatar(url = photo, name = name, size = 40.dp)"
+            ),
             offScheme(byHand).map { it.call }
         )
         val fine = """
@@ -97,6 +102,7 @@ class PersonOnCapsuleTest {
             ZoneSurface(shape) { Column { ContactAvatar(name, photo, 88.dp) } }
             Row { ContactAvatar(name, photo, 40.dp) } // ZoneSurface { Row { ContactAvatar(a, b, c) } }
             ZoneSurface(shape) { Row { Text(name) } }
+            ZoneSurface(shape) { Row { Text(originalAvatar(photo)) } }
             fun ContactAvatar(name: String) { ZoneSurface(shape) { Row { Text(name) } } }
         """.trimIndent()
         assertEquals(emptyList<String>(), offScheme(fine).map { it.call })

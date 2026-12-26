@@ -14,21 +14,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -148,6 +158,104 @@ class ScreenChecksTest {
                     contentDescription = "Add"
                 }
         )
+    }
+
+    // A pane of 200 x 120 dp: its button half cut by its lower edge, then whole.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/TouchTargetSizeCheck.java#hasQualifyingClippingAncestor
+    @Test
+    fun out() = assertRule("out") { healthy ->
+        Box(Modifier.padding(40.dp).size(200.dp, 120.dp).clipToBounds()) {
+            Box(Modifier.offset(y = if (healthy) 72.dp else 96.dp).size(96.dp, 48.dp).clickable {})
+        }
+    }
+
+    // The large text of a dialog without a scroll takes its height: the button under it stands past its edge.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/TouchTargetSizeCheck.java#hasQualifyingClippingAncestor
+    @Test
+    fun out_inADialog() = assertRule("out") { healthy ->
+        Dialog(onDismissRequest = {}) {
+            Column(Modifier.size(280.dp, 300.dp)) {
+                Box(Modifier.size(200.dp, if (healthy) 200.dp else 300.dp))
+                Box(Modifier.requiredSize(96.dp, 48.dp).clickable {})
+            }
+        }
+    }
+
+    // Wholly past the window's edge, and a fifth of it.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/checks/TouchTargetSizeCheck.java#hasQualifyingClippingAncestor
+    @Test
+    fun out_ofTheWindow() = assertRule("out") { healthy ->
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.align(Alignment.BottomEnd).offset(y = if (healthy) 9.dp else 60.dp).size(96.dp, 48.dp).clickable {})
+        }
+    }
+
+    // Under the edge of a page, a list or a pager: the scroll brings it in.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+    @Test
+    fun out_shouldNotMatter_ifAScrollBringsItIn() = assertFound("out", false) {
+        Column {
+            Column(Modifier.size(200.dp, 120.dp).verticalScroll(rememberScrollState())) {
+                repeat(5) { Box(Modifier.padding(top = 50.dp).size(96.dp, 48.dp).clickable {}) }
+            }
+            // A click around the whole list is no reason to lose sight of the list.
+            Box(Modifier.clickable {}) {
+                LazyColumn(Modifier.size(200.dp, 120.dp)) {
+                    items(9) { Box(Modifier.padding(top = 50.dp).size(96.dp, 48.dp).clickable {}) }
+                }
+            }
+            HorizontalPager(rememberPagerState { 4 }, Modifier.size(200.dp, 60.dp), pageSize = PageSize.Fixed(150.dp), beyondViewportPageCount = 2) {
+                Box(Modifier.size(150.dp, 48.dp).clickable {})
+            }
+            // The next page's own list: its last button under its edge, itself beside the pager.
+            HorizontalPager(rememberPagerState { 2 }, Modifier.size(200.dp, 120.dp), beyondViewportPageCount = 1) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    repeat(5) { Box(Modifier.padding(top = 50.dp).size(96.dp, 48.dp).clickable {}) }
+                }
+            }
+        }
+    }
+
+    // A scroll moves a card, never what the card cuts, nor what stands past its side.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+    @Test
+    fun out_shouldMatter_ifTheCardCutsIt() = assertRule("out") { healthy ->
+        Column(Modifier.size(200.dp, 120.dp).verticalScroll(rememberScrollState())) {
+            Box(Modifier.size(160.dp, if (healthy) 90.dp else 60.dp).clipToBounds()) {
+                Box(Modifier.offset(y = 40.dp).size(96.dp, 48.dp).clickable {})
+            }
+            Box(Modifier.size(160.dp, 400.dp))
+        }
+    }
+
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+    @Test
+    fun out_shouldMatter_ifItIsPastTheSideOfAPage() = assertRule("out") { healthy ->
+        Column(Modifier.size(200.dp, 120.dp).verticalScroll(rememberScrollState())) {
+            Box(Modifier.offset(x = if (healthy) 100.dp else 150.dp).size(96.dp, 48.dp).clickable {})
+            Box(Modifier.size(160.dp, 400.dp))
+        }
+    }
+
+    // A bar past the window's top: folded by its page once scrolled, lost over a page still at its start.
+    // https://raw.githubusercontent.com/google/Accessibility-Test-Framework-for-Android/master/src/main/java/com/google/android/apps/common/testing/accessibility/framework/uielement/ViewHierarchyElement.java#isAgaistScrollableEdgeOfAncestor
+    @Test
+    fun out_shouldNotMatter_ifThePageFoldedIt() = assertRule("out") { healthy ->
+        Box(Modifier.fillMaxSize()) {
+            key(healthy) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(if (healthy) 300 else 0))) {
+                    Box(Modifier.size(160.dp, 4000.dp))
+                }
+            }
+            Box(Modifier.offset(x = 16.dp, y = (-40).dp).size(96.dp, 48.dp).clickable {})
+        }
+    }
+
+    // Drawn smaller, whole all the same.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutCoordinates.kt#boundsInWindow
+    @Test
+    fun out_shouldNotMatter_ifItIsScaled() = assertFound("out", false) {
+        Box(Modifier.padding(40.dp).scale(0.6f).size(96.dp, 48.dp).clickable {})
     }
 
     // An opaque white box over the glass ground, then the ground bare, as the other rules' samples.

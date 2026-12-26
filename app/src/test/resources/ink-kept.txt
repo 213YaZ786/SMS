@@ -1,0 +1,2 @@
+feature/thread/Composer.kt | Text((face?.first ?: | an opaque primaryContainer pill, no glass under it: Material's own pair | https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/ColorScheme.kt#contentColorFor
+feature/thread/Composer.kt | Icon(AppIcons.Close, contentDescription = | the same opaque pill | https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/ColorScheme.kt#contentColorFor

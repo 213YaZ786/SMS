@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import java.io.DataInputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -126,13 +127,26 @@ object SafeRegions {
      * format the platform cannot read by region (a GIF), a picture too
      * large (side past 30000) or too big a file, or a failure.
      */
-    suspend fun open(context: Context, uri: Uri): Session? = withContext(Dispatchers.IO) {
-        val app = context.applicationContext
-        val input = runCatching { app.contentResolver.openInputStream(uri) }.getOrNull() ?: return@withContext null
-        SafeImages.hold()
-        var session: Session? = null
+    suspend fun open(context: Context, uri: Uri): Session? {
+        val opened = AtomicReference<Session>()
         try {
-            session = input.use { stream ->
+            open(context.applicationContext, uri, opened)
+            return opened.getAndSet(null)
+        } finally {
+            opened.get()?.close()
+        }
+    }
+
+    /**
+     * Opens [uri] into [opened] the moment the decoder has answered: a coroutine cancelled while it opens gets no value back, not
+     * even one that is there, so the session would stay in the decoder with nobody to close it (Kotlin's guide, a resource kept in
+     * a variable outside withContext and closed in a finally: https://kotlinlang.org/docs/coroutines-cancellation.html).
+     */
+    private suspend fun open(app: Context, uri: Uri, opened: AtomicReference<Session>): Unit = withContext(Dispatchers.IO) {
+        val input = runCatching { app.contentResolver.openInputStream(uri) }.getOrNull() ?: return@withContext
+        SafeImages.hold()
+        try {
+            input.use { stream ->
                 // The file travels as large as the decoder reads it: held to the same two at a time as a decode.
                 SafeImages.running.withPermit {
                     withTimeoutOrNull(TIMEOUT) {
@@ -143,7 +157,7 @@ object SafeRegions {
                             val h = reply.readInt()
                             // The decoder's numbers are checked here too: it is the part that reads hostile files.
                             if (handle > 0 && w in 1..DecoderService.MAX_DIMENSION && h in 1..DecoderService.MAX_DIMENSION) {
-                                Session(app, binder, handle, w, h)
+                                opened.set(Session(app, binder, handle, w, h))
                             } else {
                                 if (handle > 0) scope.launch { free(app, binder, handle) }
                                 null
@@ -152,9 +166,9 @@ object SafeRegions {
                     }
                 }
             }
-            session
         } finally {
-            if (session == null) SafeImages.letGo(app)
+            // A session that is open lets go when it is closed.
+            if (opened.get() == null) SafeImages.letGo(app)
         }
     }
 

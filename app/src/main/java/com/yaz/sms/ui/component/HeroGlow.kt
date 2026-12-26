@@ -37,8 +37,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HeroGlow(photo: String?, height: Dp, color: Color? = null) {
     val context = LocalContext.current
-    // Three colours of the photo (left, right, below), never the picture itself.
-    val tints by produceState<List<Color>?>(null, photo) {
+    // Three colours of the photo (left, right, below), never the picture itself; read again when the contacts change.
+    val tints by produceState<List<Color>?>(null, photo, ContactPhotoManager.refreshes) {
         value = photo?.let { uri ->
             withContext(Dispatchers.IO) {
                 runCatching {

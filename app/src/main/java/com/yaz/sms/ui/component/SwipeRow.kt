@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -88,11 +90,16 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, modifier: Modifier = Modifi
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SwipeToDismissBox.kt#SwipeToDismissBox
     fun onDismiss(direction: SwipeToDismissBoxValue) = (if (direction == SwipeToDismissBoxValue.EndToStart) end else start)?.run?.invoke()
     val enabled = settledValue == SwipeToDismissBoxValue.Settled
+    // The pull counts towards the end, as Material's offset: in a right to left layout a finger's drag and the item's move
+    // are its opposite, so the item uncovers the side its action stands on.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/gestures/AnchoredDraggable.kt#reverseIfNeeded
+    val isReverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl
+    fun Float.reverseIfNeeded() = if (isReverseDirection) this * -1f else this * 1f
     LaunchedEffect(settledValue) {
         // Only call when the item is settled in a dismissed direction.
         if (settledValue != SwipeToDismissBoxValue.Settled) onDismiss(dismissDirection())
     }
-    Box(modifier.pointerInput(start, end, motionScheme, enabled) {
+    Box(modifier.pointerInput(start, end, motionScheme, enabled, isReverseDirection) {
         if (!enabled) return@pointerInput
         detectHorizontalDragGestures(
             onDragEnd = {
@@ -123,7 +130,7 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, modifier: Modifier = Modifi
             },
             onHorizontalDrag = { change, dx ->
                 val beyond = kotlin.math.abs(pull.value) > reach
-                val next = (pull.value + dx * (if (beyond) 0.35f else 1f)).coerceIn(if (end == null) 0f else -reach * 1.6f, if (start == null) 0f else reach * 1.6f)
+                val next = (pull.value + dx.reverseIfNeeded() * (if (beyond) 0.35f else 1f)).coerceIn(if (end == null) 0f else -reach * 1.6f, if (start == null) 0f else reach * 1.6f)
                 scope.launch { pull.snapTo(next) }
                 val now = kotlin.math.abs(next) >= reach && sideOf(next) != null
                 if (now != armed) {
@@ -164,7 +171,7 @@ fun SwipeRow(start: SwipeAction?, end: SwipeAction?, modifier: Modifier = Modifi
                 SwipeToDismissBoxValue.StartToEnd -> width
                 SwipeToDismissBoxValue.EndToStart -> -width
                 SwipeToDismissBoxValue.Settled -> pull.value
-            }
+            }.reverseIfNeeded()
         }) { content() }
     }
 }

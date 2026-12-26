@@ -186,6 +186,9 @@ fun QuietButton(
                 modifier = Modifier.glassZone(shape, pane, lens = 1f),
                 enabled = enabled,
                 shape = shape,
+                // The label stands on the ground through the pane: the tint read on every halo, as EmptyZone's title. Without
+                // a heading tint, and for a disabled button, Material's own colours.
+                colors = ButtonDefaults.textButtonColors(contentColor = glass.headingTint ?: MaterialTheme.colorScheme.primary),
                 contentPadding = ButtonDefaults.ContentPadding,
                 content = content
             )

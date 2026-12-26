@@ -1,0 +1,9 @@
+SMS is your messaging app: SMS, MMS, and an encrypted chat between people who use it.
+
+Conversations with people come first; banks, deliveries and codes are folded away. Spam is judged on the phone, and nothing from an unknown number opens before you tap it.
+
+In the chat, messages, photos, voice and video calls are encrypted from end to end. Everyone else gets your SMS as usual.
+
+Send later, undo a message, reply, react, and get a deleted conversation back for 30 days.
+
+No account, no tracking, no ads. Your messages stay on your phone, with no cloud backup.

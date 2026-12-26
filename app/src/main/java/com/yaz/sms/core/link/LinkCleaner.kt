@@ -65,12 +65,15 @@ object LinkCleaner {
 
     private fun stripTracking(url: String): String {
         val link = parse(url) ?: return url
-        val cut = url.indexOf('?')
+        // The query is between the first "?" and the first "#", a "?" past that "#" is the fragment's:
+        // RFC 3986 section 3.4, https://www.rfc-editor.org/rfc/rfc3986#section-3.4
+        val cut = url.substringBefore('#').indexOf('?')
         if (cut < 0) return url
         val fragment = url.substringAfter('#', "").let { if (it.isEmpty()) "" else "#$it" }
+        val siteTracking = SITE_TRACKING.filterKeys { link.host == it || link.host.endsWith(".$it") }.values.flatten()
         val kept = url.substring(cut + 1).substringBefore('#').split('&').filter { pair ->
             val name = pair.substringBefore('=').lowercase()
-            name.isNotEmpty() && name !in TRACKING && !name.startsWith("utm_") &&
+            name.isNotEmpty() && name !in TRACKING && !name.startsWith("utm_") && name !in siteTracking &&
                 !(isX(link.host) && name in X_SHARE)
         }
         return url.substring(0, cut) + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + fragment
@@ -81,10 +84,12 @@ object LinkCleaner {
     private fun parse(url: String): Link? {
         val scheme = url.substringBefore("://", "").lowercase()
         if (scheme != "http" && scheme != "https") return null
-        val rest = url.substringAfter("://")
-        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
-        val path = rest.substringAfter('/', "").substringBefore('?').substringBefore('#').let { "/$it" }
-        val query = rest.substringAfter('?', "").substringBefore('#').split('&').mapNotNull { pair ->
+        // Without the fragment, which starts at the first "#", then without the query for the host and the path:
+        // a "/" or a "?" past them is no part of the address read here (RFC 3986 sections 3.3 to 3.5).
+        val rest = url.substringAfter("://").substringBefore('#')
+        val host = rest.substringBefore('?').substringBefore('/').lowercase()
+        val path = rest.substringBefore('?').substringAfter('/', "").let { "/$it" }
+        val query = rest.substringAfter('?', "").split('&').mapNotNull { pair ->
             val name = pair.substringBefore('=')
             if (name.isEmpty()) null else name to decode(pair.substringAfter('=', ""))
         }.toMap()
@@ -102,9 +107,20 @@ object LinkCleaner {
 
     private const val MAX_WRAPPERS = 3
     private val FACEBOOK_REDIRECTS = setOf("l.facebook.com", "lm.facebook.com", "l.instagram.com", "l.threads.net")
+    /** Tracking on every site. A name of one site alone is not here: another site may need its own "si" or "trk". */
     private val TRACKING = setOf(
-        "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "igshid", "igsh", "mc_cid", "mc_eid",
-        "ref_src", "ref_url", "trk", "trkinfo", "trackingid", "lipi", "si", "_hsenc", "_hsmi", "yclid", "rcm"
+        "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid", "_hsenc", "_hsmi", "yclid"
+    )
+    /**
+     * What a site adds to its own links, dropped there alone (its subdomains included), where the ClearURLs catalog
+     * (assets/links/clearurls.json) has no rule: it takes si on YouTube and Spotify, trk, lipi and trackingId on
+     * LinkedIn, ref_src and ref_url on X, igsh and igshid on Instagram.
+     */
+    private val SITE_TRACKING = mapOf(
+        "linkedin.com" to setOf("rcm", "trkinfo"),
+        "threads.net" to setOf("igsh", "igshid"),
+        "threads.com" to setOf("igsh", "igshid"),
+        "youtube-nocookie.com" to setOf("si")
     )
     /** X's share tokens: they say who shared, not what is shared. */
     private val X_SHARE = setOf("s", "t")

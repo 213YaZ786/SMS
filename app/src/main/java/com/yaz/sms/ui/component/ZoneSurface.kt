@@ -166,6 +166,26 @@ internal fun readableOver(
 }
 
 /**
+ * The ink of what is drawn on an accent wash of the glass, never the container's raw `on` role: that one is made for
+ * its container drawn opaque, and by day on the phone's own scheme it is white on a wash that stays pale (the user,
+ * 2026-12-26). The dock's chosenTint, for every other wash: [dropTint] is the wash the site paints, [over] a second
+ * one on top of it, read against the strongest halo as ZoneSurface's accent is. [ratio] is SIGN_CONTRAST for an icon,
+ * LABEL_CONTRAST for words; under it the ink goes on up to white by night, black by day, as ZoneSurface's words.
+ * https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/FloatingDock.kt#L113-L121
+ */
+internal fun chosenTint(
+    look: GlassLook,
+    scheme: ColorScheme,
+    dropTint: Color = look.accentTint,
+    over: Color? = null,
+    ratio: Double = SIGN_CONTRAST,
+): Color {
+    val background = washedGround(look.haloGround ?: look.ground, dropTint, over)
+    val composited = readableOver(background, if (look.dark) scheme.onSurface else scheme.onPrimaryContainer, scheme.onSurface, ratio)
+    return Color(ContrastColorUtil.ensureContrast(composited.toArgb(), background.toArgb(), look.dark, ratio))
+}
+
+/**
  * The euclidean distance between two colours in CIE Lab (CIE76): androidx's ColorUtils.distanceEuclidean on Compose's
  * Color, its Lab by convert(ColorSpaces.CieLab), the components L, a, b (as Harmonic-HN's perceptualColorDistance).
  * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#distanceEuclidean

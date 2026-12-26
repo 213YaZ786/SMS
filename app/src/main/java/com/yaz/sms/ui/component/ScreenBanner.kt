@@ -84,7 +84,8 @@ fun ScreenBanner(
             BasicText(
                 title,
                 // Every title in the accent (the user, 2026-10-31), as SettingsTiles' SettingsSectionTitle.
-                style = titleStyle.copy(color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
+                // It stands on the ground: the tint read on every halo, as EmptyZone's title.
+                style = titleStyle.copy(color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = titleStyle.fontSize, stepSize = 0.5.sp),
