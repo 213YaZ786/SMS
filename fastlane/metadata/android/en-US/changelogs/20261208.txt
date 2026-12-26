@@ -1,0 +1,5 @@
+New
+The background and the conversation cards are now the same as in all our apps.
+
+Fixes
+Headings and texts read well over the background.

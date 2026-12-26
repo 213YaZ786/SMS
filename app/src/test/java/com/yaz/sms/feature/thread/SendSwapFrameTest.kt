@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yaz.sms.di.appModule
 import com.yaz.sms.screenshot.ScreenshotBase
@@ -54,6 +55,15 @@ class SendSwapFrameTest : ScreenshotBase() {
     fun stopKoinAgain() {
         compose.mainClock.autoAdvance = true
         stopKoin()
+        forgetFileRoots()
+    }
+
+    // SendLaterPlaceTest's forgetFileRoots: the composer's camera file leaves this test's folder in FileProvider's static map.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/test/java/com/yaz/sms/feature/thread/SendLaterPlaceTest.kt#forgetFileRoots
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/content/FileProvider.java#getPathStrategy
+    private fun forgetFileRoots() {
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as HashMap<*, *>
+        synchronized(cache) { cache.clear() }
     }
 
     @Test

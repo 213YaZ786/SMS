@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yaz.sms.BubbleActivity
 import com.yaz.sms.core.security.applyScreenSecurity
@@ -68,7 +69,18 @@ class SettingsBothWaysTest {
     }
 
     @After
-    fun stopKoinAgain() = stopKoin()
+    fun stopKoinAgain() {
+        stopKoin()
+        forgetFileRoots()
+    }
+
+    // SendLaterPlaceTest's forgetFileRoots: the bubble's composer leaves this test's folder in FileProvider's static map.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/test/java/com/yaz/sms/feature/thread/SendLaterPlaceTest.kt#forgetFileRoots
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/content/FileProvider.java#getPathStrategy
+    private fun forgetFileRoots() {
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as HashMap<*, *>
+        synchronized(cache) { cache.clear() }
+    }
 
     private val store: SettingsStore get() = GlobalContext.get().get()
 

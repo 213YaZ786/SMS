@@ -102,7 +102,10 @@ class RecordVideoTest {
     }
 
     @After
-    fun stopKoinAgain() = stopKoin()
+    fun stopKoinAgain() {
+        stopKoin()
+        forgetFileRoots()
+    }
 
     private fun recordAnswering(result: Int, film: Uri?) {
         compose.runOnUiThread { tiles.eventSink(Drop.VIDEO) }
