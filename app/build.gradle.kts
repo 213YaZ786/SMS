@@ -148,7 +148,7 @@ dependencies {
     // GIF frames, decoded only inside the isolated DecoderService.
     implementation(libs.glide.gifdecoder)
     // QR codes of the invite to chat without a number (Apache 2.0).
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Installs assets/dexopt/baseline.prof (from baseline-prof.txt) at the first launch after each update,
     // so the app is compiled even when it does not come from Play (Google, Apache-2.0,
     // https://github.com/androidx/androidx/tree/androidx-main/profileinstaller/profileinstaller).
