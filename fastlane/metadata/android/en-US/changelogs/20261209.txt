@@ -1,0 +1,10 @@
+New
+With themed icons on, the app's icon is easy to read on the home screen.
+
+Fixes
+A contact's new photo shows at once.
+In Arabic, a swiped conversation follows the finger.
+A long menu fades where it is cut.
+
+Security
+A link whose letters imitate Latin ones is announced as dangerous.

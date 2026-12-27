@@ -1,0 +1,36 @@
+// GitHub's runs alone pass this init script with -I: Maven Central answers 429 to their shared addresses, so
+// Google's mirror of it is asked first, Central after it. The app's own files stay as they are.
+// https://docs.gradle.org/current/userguide/init_scripts.html#EnterpriseRepositoryPlugin
+// not ported: apply (platform: FAIL_ON_PROJECT_REPOS refuses a project's own repositories)
+
+// https://raw.githubusercontent.com/grafana/pyroscope-java/main/settings.gradle#MavenCentralMirror
+def mavenCentralMirror = { RepositoryHandler repositories ->
+    repositories.maven {
+        name = 'MavenCentralMirror'
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        // Refused or down, Gradle goes on to the next repository, which holds the same files:
+        // https://docs.gradle.org/current/userguide/graph_resolution.html#sec:repository-disabling
+        allowInsecureContinueWhenDisabled = true
+        // Google's own repository is asked for these.
+        content {
+            excludeGroupByRegex 'androidx\\..*'
+            excludeGroupByRegex 'com\\.android(\\..*)?'
+            excludeGroupByRegex 'com\\.google\\.android\\..*'
+        }
+    }
+}
+
+// Before the app's settings are read: the mirror comes first in both blocks.
+beforeSettings { settings ->
+    mavenCentralMirror(settings.pluginManagement.repositories)
+    mavenCentralMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+// Robolectric downloads its Android jars itself:
+// https://raw.githubusercontent.com/robolectric/robolectric.github.io/master/docs/configuring.md#testOptions
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"
+        systemProperty "robolectric.dependency.repo.id", "MavenCentralMirror"
+    }
+}

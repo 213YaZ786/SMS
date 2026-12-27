@@ -87,7 +87,9 @@ jobs:
         # CodeQL reads the compiler at work: a task taken from Gradle's build
         # cache is not seen and the analysis fails (GitHub's "Cached components
         # not detected"), so this build never reads the cache.
-        run: gradle --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
+        # Dependabot does not write the libraries' fingerprints: a moved library only warns here, a push to main stays strict.
+        # https://docs.gradle.org/9.3.0/userguide/dependency_verification.html#sec:disabling-verification
+        run: gradle -I .github/mirror.init.gradle --dependency-verification lenient --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
 
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
@@ -173,7 +175,7 @@ jobs:
       # Never fails the run: the report is read before a release.
       - name: Lint
         continue-on-error: true
-        run: gradle --stacktrace :app:lintRelease
+        run: gradle -I .github/mirror.init.gradle --dependency-verification lenient --stacktrace :app:lintRelease
 
       - name: Upload the reports
         if: ${{ always() }}
@@ -312,7 +314,7 @@ jobs:
         # CodeQL reads the compiler at work: a task taken from Gradle's build
         # cache is not seen and the analysis fails (GitHub's "Cached components
         # not detected"), so this build never reads the cache.
-        run: gradle --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
+        run: gradle -I .github/mirror.init.gradle --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
 
       - name: Analyze with CodeQL
         if: ${{ steps.signing.outputs.ready == 'true' }}
@@ -423,7 +425,7 @@ jobs:
       - name: Lint
         if: ${{ steps.signing.outputs.ready == 'true' }}
         continue-on-error: true
-        run: gradle --stacktrace :app:lintRelease
+        run: gradle -I .github/mirror.init.gradle --stacktrace :app:lintRelease
 
       - name: Upload the reports
         if: ${{ always() }}

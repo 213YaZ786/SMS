@@ -69,7 +69,8 @@ fun <T> ChoiceDialog(
     selected: T? = null,
     icon: ImageVector? = null,
     text: String? = null,
-    danger: Set<T> = emptySet()
+    danger: Set<T> = emptySet(),
+    cancel: String = "Cancel"
 ) {
     val haptics = rememberHaptics()
     ZoneAlertDialog(
@@ -140,7 +141,7 @@ fun <T> ChoiceDialog(
             }
         },
         confirmButton = {
-            QuietButton(onClick = onDismiss) { Text("Cancel") }
+            QuietButton(onClick = onDismiss) { Text(cancel) }
         }
     )
 }

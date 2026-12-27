@@ -21,8 +21,8 @@ android {
         applicationId = "com.yaz.sms"
         minSdk = 31
         targetSdk = 37
-        versionCode = 20261208
-        versionName = "2026.12.8"
+        versionCode = 20261209
+        versionName = "2026.12.9"
     }
 
     signingConfigs {
